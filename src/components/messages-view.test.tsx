@@ -5,7 +5,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 vi.mock('next-auth/react', () => ({
   useSession: () => ({ data: { user: { id: 'me' } }, status: 'authenticated' }),
 }));
-vi.mock('./toast-provider', () => ({ useToast: () => ({ notify: vi.fn() }) }));
+const notify = vi.hoisted(() => vi.fn());
+vi.mock('./toast-provider', () => ({ useToast: () => ({ notify }) }));
+vi.mock('./player-provider', () => ({ usePlayer: () => ({ refresh: vi.fn() }) }));
 vi.mock('./user-avatar', () => ({ UserAvatar: () => null }));
 vi.mock('@/lib/api-client', () => ({
   ApiError: class extends Error {},
@@ -16,7 +18,30 @@ vi.mock('@/lib/api-client', () => ({
   sendDirectMessage: vi.fn(),
 }));
 
-import { getPublicProfile, getThread, listThreads } from '@/lib/api-client';
+vi.mock('next/dynamic', () => ({
+  default:
+    () =>
+    ({
+      onSelect,
+      receiverUsername,
+      onCreated,
+    }: {
+      onSelect: (card: { id: string }) => void;
+      receiverUsername?: string;
+      onCreated: (outcome: string) => void;
+    }) =>
+      receiverUsername ? (
+        <button type="button" onClick={() => onCreated('PENDING')}>
+          Send the offer to {receiverUsername}
+        </button>
+      ) : (
+        <button type="button" onClick={() => onSelect({ id: 'cmabcdefghijklmnopqrstuvw' })}>
+          Pick the cat
+        </button>
+      ),
+}));
+
+import { getPublicProfile, getThread, listThreads, sendDirectMessage } from '@/lib/api-client';
 import { MessagesView } from './messages-view';
 
 const message = (n: number) => ({
@@ -61,6 +86,19 @@ describe('MessagesView', () => {
     vi.unstubAllGlobals();
   });
 
+  it('keeps every message off the screen in streaming mode until one is opened', async () => {
+    window.localStorage.setItem('wikidecks:streaming', 'on');
+    vi.stubGlobal('matchMedia', () => ({ matches: true }));
+    render(<MessagesView initialWith={null} />);
+    expect(await screen.findByText('Message hidden')).toBeTruthy();
+    expect(screen.queryByText(/Message 60/)).toBeNull();
+    expect(screen.queryByRole('region', { name: 'Conversation with Ada' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: /Ada/ }));
+    expect(await screen.findByText('Message 60')).toBeTruthy();
+    window.localStorage.clear();
+    vi.unstubAllGlobals();
+  });
+
   it('loads earlier messages until there are none left', async () => {
     render(<MessagesView initialWith="ada" />);
     fireEvent.click(await screen.findByRole('button', { name: 'Load earlier' }));
@@ -77,5 +115,61 @@ describe('MessagesView', () => {
     const list = await screen.findByRole('region', { name: 'Conversations' });
     await act(async () => {});
     expect(list.className).toContain('max-lg:hidden');
+  });
+
+  it('turns a link to a group battle into an invitation to open', async () => {
+    vi.mocked(getThread).mockResolvedValue({
+      messages: [
+        { ...message(61), content: `Join us ${window.location.origin}/battle/group/RHP2PY` },
+      ],
+      canSend: true,
+    } as never);
+    render(<MessagesView initialWith="ada" />);
+    const tile = await screen.findByRole('link', { name: /Group battle/ });
+    expect(tile.getAttribute('href')).toBe('/battle/group/RHP2PY');
+    expect(screen.getByText('Join us')).toBeTruthy();
+  });
+
+  it('shows a card picked from the collection, and keeps the words being typed', async () => {
+    const card = {
+      id: 'cmabcdefghijklmnopqrstuvw',
+      displayTitle: 'Cat',
+      rarity: 'RARE' as const,
+      imageUrl: null,
+      isSensitive: false,
+    };
+    const content = `${window.location.origin}/card/${card.id}`;
+    vi.mocked(sendDirectMessage).mockResolvedValue({
+      message: { ...message(61), content, isMine: true, card },
+    });
+    render(<MessagesView initialWith="ada" />);
+    await act(async () => {});
+    const box = screen.getByLabelText('Message text');
+    fireEvent.change(box, { target: { value: 'Want it?' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Show a card' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Pick the cat' }));
+    await act(async () => {});
+    expect(vi.mocked(sendDirectMessage).mock.calls).toEqual([['ada', content]]);
+    const tile = screen.getByRole('link', { name: /Cat/ });
+    expect(tile.getAttribute('href')).toBe(`/catalog?q=Cat&card=${card.id}`);
+    expect(screen.queryByText(content)).toBeNull();
+    expect((box as HTMLInputElement).value).toBe('Want it?');
+  });
+
+  it('offers a trade in a friend’s conversation, and only there', async () => {
+    render(<MessagesView initialWith="ada" />);
+    await screen.findByText('Message 60');
+    expect(screen.queryByRole('button', { name: /Propose a trade/ })).toBeNull();
+    cleanup();
+
+    vi.mocked(getThread).mockResolvedValue({ messages: [], canSend: true, canTrade: true });
+    render(<MessagesView initialWith="ada" />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Propose a trade to Ada' }));
+    const offer = await screen.findByRole('button', { name: 'Send the offer to Ada' });
+    // Outside the panel, whose blur would hold a fixed window inside it.
+    expect(offer.closest('.panel')).toBeNull();
+    fireEvent.click(offer);
+    expect(notify).toHaveBeenCalledWith(expect.stringContaining('Ada'), expect.anything());
+    expect(screen.queryByRole('button', { name: 'Send the offer to Ada' })).toBeNull();
   });
 });

@@ -90,6 +90,21 @@ describe('LandingHero', () => {
     render(<LandingHero callbackUrl="/guilds?invite=abc" />);
     expect(screen.queryByRole('link', { name: 'Open your first pack' })).toBeNull();
     expect(screen.getByRole('link', { name: 'Create account' })).toBeTruthy();
+    expect(screen.queryByText(/just curious/i)).toBeNull();
+  });
+
+  it('says who invited the visitor, and keeps the free pack within reach', () => {
+    render(
+      <LandingHero
+        callbackUrl="/battle/group/ABC234"
+        invitation="Ada invited you to a group battle on WikiDecks"
+      />,
+    );
+    expect(screen.getByText('Ada invited you to a group battle on WikiDecks')).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'Create account' })).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'Open a free pack first' }).getAttribute('href')).toBe(
+      '/first-pack?callbackUrl=%2Fbattle%2Fgroup%2FABC234',
+    );
   });
 });
 

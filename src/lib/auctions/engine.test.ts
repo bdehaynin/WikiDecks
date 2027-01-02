@@ -126,6 +126,25 @@ describe('validateCreateAuctionInput', () => {
   it.each([1 / 6, 0.5])('accepts a short auction duration of %p hours', (durationHours) => {
     expect(validateCreateAuctionInput({ ...valid, durationHours })).toEqual({ ok: true });
   });
+
+  it('takes a price and a length right at their limits, and nothing past them', () => {
+    const answer = (change: object) => {
+      const result = validateCreateAuctionInput({ ...valid, ...change });
+      return result.ok ? 'ok' : result.reason;
+    };
+    expect([0, 1, 99_999, 100_000].map((startingPrice) => answer({ startingPrice }))).toEqual([
+      'BAD_STARTING_PRICE',
+      'ok',
+      'ok',
+      'BAD_STARTING_PRICE',
+    ]);
+    expect([0.1, 1 / 6, 168, 168.1].map((durationHours) => answer({ durationHours }))).toEqual([
+      'BAD_DURATION',
+      'ok',
+      'ok',
+      'BAD_DURATION',
+    ]);
+  });
 });
 
 describe('createAuction', () => {
@@ -220,6 +239,17 @@ describe('validatePlaceBidInput', () => {
         reason: 'BAD_AMOUNT',
       });
     }
+  });
+
+  it('takes a bid and a highest bid right at their limits, and not one coin past', () => {
+    const top = 1_000_000_000;
+    const answer = (amount: number, maxBid?: number) => {
+      const result = validatePlaceBidInput({ auctionId: 'a-1', bidderId: 'b-1', amount, maxBid });
+      return result.ok ? 'ok' : result.reason;
+    };
+    expect([answer(1), answer(top), answer(top + 1)]).toEqual(['ok', 'ok', 'BAD_AMOUNT']);
+    expect([answer(50, 49), answer(50, 50)]).toEqual(['BAD_MAX_BID', 'ok']);
+    expect([answer(50, top), answer(50, top + 1)]).toEqual(['ok', 'BAD_MAX_BID']);
   });
 });
 

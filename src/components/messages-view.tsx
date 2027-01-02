@@ -14,11 +14,12 @@
  */
 
 import { Fragment, memo, useCallback, useEffect, useRef, useState } from 'react';
-import { flushSync } from 'react-dom';
+import { createPortal, flushSync } from 'react-dom';
+import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { useSession } from 'next-auth/react';
-import { ArrowLeft, Loader2, LogIn, MessageCircle, Send } from 'lucide-react';
+import { ArrowLeft, ArrowLeftRight, Loader2, LogIn, MessageCircle, Send } from 'lucide-react';
 
 import {
   ApiError,
@@ -33,24 +34,34 @@ import {
 } from '@/lib/api-client';
 import { keepAnswer, lastAnswer } from '@/lib/last-answer';
 import { timeAgo } from '@/lib/friends-feed';
+import { chatPreview } from '@/lib/chat-card';
 import { cn } from '@/lib/cn';
 import { mergeChat, pageLeavesGap } from '@/lib/chat-pages';
 import { announceUnreadMessages } from '@/lib/unread-messages-event';
 import { chatReadMs } from '@/lib/chat-pace';
+import { sentOfferNotice } from '@/lib/trades';
 import { serverNow } from '@/lib/server-clock';
+import { useStreamingMode } from '@/lib/settings';
 import { useVisiblePolling } from '@/lib/use-visible-polling';
 
 import { BlockPlayerButton } from './block-player-button';
 import { ReportButton } from './report-dialog';
+import { messageShows, messageText, ShowCardButton } from './chat-card';
 import { ChatDay } from './chat-day';
 import { formatClock } from '@/lib/format';
 import { EarlyLink } from './early-link';
 import { LoadError } from './load-error';
 import { MessagesOutline } from './messages-outline';
 import { NewMessagesButton } from './new-messages-button';
+import { usePlayer } from './player-provider';
 import { useToast } from './toast-provider';
 import { useStayAtEnd } from './use-stay-at-end';
 import { UserAvatar } from './user-avatar';
+
+const TradeProposalModal = dynamic(
+  () => import('./trade-proposal-modal').then((module) => module.TradeProposalModal),
+  { loading: () => null },
+);
 
 const THREAD_POLL_MS = 20_000;
 const OPEN_POLL_MS = 4_000;
@@ -61,6 +72,7 @@ const THREAD_PAGE = 50;
 const THREADS_WITHOUT_SEARCH = 10;
 
 export function MessagesView({ initialWith }: { initialWith: string | null }) {
+  const [streaming] = useStreamingMode();
   const { data: session, status } = useSession();
   const { notify } = useToast();
 
@@ -165,8 +177,10 @@ export function MessagesView({ initialWith }: { initialWith: string | null }) {
   useEffect(() => {
     if (startedRef.current || !latest) return;
     startedRef.current = true;
+    // Viewers of a stream read a conversation only if the player opens it.
+    if (streaming) return;
     if (window.matchMedia?.('(min-width: 1024px)').matches) setActiveId((now) => now ?? latest);
-  }, [latest]);
+  }, [latest, streaming]);
 
   if (status === 'loading') return <MessagesOutline />;
 
@@ -259,8 +273,9 @@ export function MessagesView({ initialWith }: { initialWith: string | null }) {
                       ) : null}
                     </span>
                     <span className="mt-0.5 block truncate text-xs text-ink-muted">
-                      {thread.lastMessage.isMine ? 'You: ' : ''}
-                      {thread.lastMessage.content}
+                      {streaming
+                        ? 'Message hidden'
+                        : `${thread.lastMessage.isMine ? 'You: ' : ''}${chatPreview(thread.lastMessage.content, window.location.host)}`}
                     </span>
                   </span>
                 </button>
@@ -328,16 +343,20 @@ const ThreadMessages = memo(function ThreadMessages({
     <Fragment key={message.id}>
       <ChatDay value={message.createdAt} previous={messages[index - 1]?.createdAt} />
       <div className={cn('max-w-[85%] text-sm', message.isMine ? 'self-end' : 'self-start')}>
-        <p
-          className={cn(
-            'break-words rounded-xl px-3 py-1.5',
-            message.isMine
-              ? 'bg-blue-700 text-white dark:bg-blue-600/80'
-              : 'bg-surface-raised text-ink-body ring-1 ring-surface-border',
-          )}
-        >
-          {message.content}
-        </p>
+        {messageText(message) ? (
+          <p
+            className={cn(
+              'break-words rounded-xl px-3 py-1.5',
+              messageShows(message) && 'mb-1',
+              message.isMine
+                ? 'bg-blue-700 text-white dark:bg-blue-600/80'
+                : 'bg-surface-raised text-ink-body ring-1 ring-surface-border',
+            )}
+          >
+            {messageText(message)}
+          </p>
+        ) : null}
+        {messageShows(message)}
         <p
           className={cn(
             'mt-0.5 px-1 text-[10px] tabular-nums text-ink-muted',
@@ -367,12 +386,15 @@ function Conversation({
   onSent: () => void;
 }) {
   const { notify } = useToast();
+  const { refresh: refreshPlayer } = usePlayer();
   const [messages, setMessages] = useState<DirectMessageView[]>([]);
   const [draft, setDraft] = useState('');
   const [isSending, setIsSending] = useState(false);
   // Set when the server says you cannot send here (privacy setting): the
   // panel says why instead of showing an empty thread with a dead composer.
   const [blocked, setBlocked] = useState(false);
+  const [canTrade, setCanTrade] = useState(false);
+  const [trading, setTrading] = useState(false);
   const [closedReason, setClosedReason] = useState<string | null>(null);
   const [opened, setOpened] = useState<'loading' | 'failed' | 'yes'>('loading');
   const [hasEarlier, setHasEarlier] = useState(false);
@@ -405,6 +427,7 @@ function Conversation({
         onReadRef.current();
       }
       setBlocked(thread.blocked === true);
+      setCanTrade(thread.canTrade === true);
       setClosedReason(
         thread.canSend === false ? (thread.closedReason ?? 'You cannot reply here.') : null,
       );
@@ -466,9 +489,12 @@ function Conversation({
     if (atEndRef.current) setUnseen(false);
   }
 
-  async function send(event: React.FormEvent) {
+  function send(event: React.FormEvent) {
     event.preventDefault();
-    const content = draft.trim();
+    void post(draft.trim());
+  }
+
+  async function post(content: string) {
     if (!content || isSending) return;
     setIsSending(true);
     try {
@@ -531,18 +557,30 @@ function Conversation({
             </span>
           </Link>
         </h2>
+        {canTrade ? (
+          <button
+            type="button"
+            onClick={() => setTrading(true)}
+            aria-label={`Propose a trade to ${username}`}
+            title="Propose a trade"
+            className="btn-ghost tap-area relative shrink-0 !px-2.5 !py-1 text-xs"
+          >
+            <ArrowLeftRight className="h-4 w-4" aria-hidden />
+            <span className="max-sm:hidden">Trade</span>
+          </button>
+        ) : null}
         <BlockPlayerButton
           userId={userId}
           username={username}
           blocked={blocked}
           context="message"
           onChange={() => void load()}
-          className="btn-ghost shrink-0 !px-2.5 !py-1 text-xs"
+          className="btn-ghost tap-area relative shrink-0 !px-2.5 !py-1 text-xs max-sm:[&>span]:hidden"
         />
         <ReportButton
           title={`Report ${username}`}
           target={{ context: 'message', userId }}
-          className="btn-ghost shrink-0 !px-2.5 !py-1 text-xs"
+          className="btn-ghost tap-area relative shrink-0 !px-2.5 !py-1 text-xs max-sm:[&>span]:hidden"
         />
       </div>
       <div className="relative -mx-4 mb-3 flex min-h-0 flex-1 flex-col">
@@ -586,6 +624,10 @@ function Conversation({
         </p>
       ) : null}
       <form onSubmit={send} className="flex gap-2">
+        <ShowCardButton
+          disabled={isSending || closedReason !== null}
+          onShow={(content) => void post(content)}
+        />
         <input
           type="text"
           value={draft}
@@ -605,6 +647,23 @@ function Conversation({
           <Send className="h-4 w-4" aria-hidden />
         </button>
       </form>
+      {/* The panel's blur would hold a fixed window inside it. */}
+      {trading
+        ? createPortal(
+            <TradeProposalModal
+              receiverId={userId}
+              receiverUsername={username}
+              onClose={() => setTrading(false)}
+              onCreated={(outcome) => {
+                setTrading(false);
+                const notice = sentOfferNotice(outcome, username);
+                notify(notice.message, notice.kind);
+                if (outcome === 'ACCEPTED') void refreshPlayer();
+              }}
+            />,
+            document.body,
+          )
+        : null}
     </section>
   );
 }

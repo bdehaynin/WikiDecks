@@ -1,11 +1,25 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
+import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useSession } from 'next-auth/react';
-import { Copy, Crown, Share2, Trophy, Swords } from 'lucide-react';
-import { readParty, updateParty } from '@/lib/wiki-battle-client';
+import {
+  Copy,
+  Crown,
+  Flame,
+  Lightbulb,
+  Mountain,
+  QrCode,
+  Share2,
+  Trophy,
+  Swords,
+  Users,
+  X,
+  Zap,
+} from 'lucide-react';
+import { playPartyAgain, readParty, updateParty } from '@/lib/wiki-battle-client';
 import { EmptyState } from '@/components/empty-state';
 import { LoadError } from '@/components/load-error';
 import {
@@ -17,24 +31,47 @@ import {
 } from '@/components/wiki-battle-shared';
 import { deckUnavailableReason } from '@/components/battle-deck';
 import { OwnedCardPicker } from '@/components/owned-card-picker';
+import { ConfirmDialog } from '@/components/confirm-dialog';
+import { PlayerPickerModal } from '@/components/player-picker-modal';
 import { useToast } from '@/components/toast-provider';
 import { UserAvatar } from '@/components/user-avatar';
-import type { PartyView } from '@/lib/wiki-battle';
+import { partyMovesOnIn, PARTY_LENGTHS, PARTY_REACTIONS, type PartyView } from '@/lib/wiki-battle';
 import { FactExplanation, PartyRecap } from '@/components/battle-fact';
 import { formatCount } from '@/lib/format';
-import { partyResult } from '@/lib/party-result';
+import { partyResult, partyShareText } from '@/lib/party-result';
 import { cn } from '@/lib/cn';
 import { matchesBlockedWords } from '@/lib/content-preferences';
 import { useArtworkBlur, useBlockedWords } from '@/lib/settings';
-import { shareLink } from '@/lib/share';
+import {
+  errorMessage,
+  getMyGuild,
+  postGuildMessage,
+  sendDirectMessage,
+  type MyGuild,
+} from '@/lib/api-client';
+import { buildPartyLink } from '@/lib/chat-card';
+import { copyTextToClipboard, shareLink, touchShareSheet } from '@/lib/share';
+import { AddFriendButton } from '@/components/add-friend-button';
+import { useBefriend } from '@/components/use-befriend';
+import { moveWithArrows } from '@/components/keyboard-groups';
 import { useQuestionInView } from '@/components/use-question-in-view';
 import { usePartySounds } from '@/components/use-battle-sounds';
+import { useKeepAwake } from '@/components/use-keep-awake';
+import { useStartCall } from './use-start-call';
+
+const QrWindow = dynamic(() => import('./qr-window').then((mod) => mod.QrWindow), { ssr: false });
 
 /**
  * Friends wait here for the host without touching the screen: polling slows
  * down much later than on other pages, or they would miss the first question.
  */
 const LOBBY_WAIT_MS = 20 * 60_000;
+
+/** How long a finished game keeps looking for the next one its players open. */
+const NEXT_GAME_WAIT_MS = 3 * 60_000;
+
+/** More players than a circle of friends: a streamer's viewers, say. */
+const CROWD = 30;
 
 /** Gold, silver and bronze. */
 const MEDAL_TEXT: Record<number, string> = {
@@ -49,23 +86,65 @@ export function WikiBattleParty({ code }: { code: string }) {
   const router = useRouter();
   const [live, setLive] = useState(true);
   const [picker, setPicker] = useState(false);
+  const [inviting, setInviting] = useState(false);
+  /** The host's choice, or null for what the group last played. */
+  const [length, setLength] = useState<number | null>(null);
+  const [invited, setInvited] = useState<Record<string, string>>({});
+  const [scanning, setScanning] = useState(false);
+  const [removing, setRemoving] = useState<{ id: string; username: string } | null>(null);
+  const [guildTold, setGuildTold] = useState(false);
+  const [pace, setPace] = useState(2000);
+  const [opening, setOpening] = useState(false);
+  const endedAt = useRef<number | null>(null);
   const read = useCallback(async () => {
     const view = await readParty(code);
-    if (['finished', 'cancelled'].includes(view.phase)) setLive(false);
+    if (view.phase === 'finished') {
+      endedAt.current ??= Date.now();
+      setPace(5000);
+    } else {
+      // Between two moments that matter, a crowd only waits for the count of answers.
+      const playing = view.phase === 'question' || view.phase === 'reveal';
+      setPace(playing && view.players.length > CROWD ? 4000 : 2000);
+    }
+    const over = endedAt.current !== null && Date.now() - endedAt.current > NEXT_GAME_WAIT_MS;
+    if (view.phase === 'cancelled' || view.next || view.removed || over) setLive(false);
     return view;
   }, [code]);
   const { view, busy, error, missing, act, load } = useBattleResource(
     read,
     live,
     status === 'authenticated',
-    2000,
+    pace,
     LOBBY_WAIT_MS,
   );
+  // Asks again right when the question closes or the next one opens: everybody sees it at the
+  // same time, with the whole of their time to answer. A crowd spreads over one second.
+  useEffect(() => {
+    const wait = view && partyMovesOnIn(view);
+    if (wait === null) return;
+    const spread = Math.random() * (view!.players.length > CROWD ? 1000 : 200);
+    const timer = setTimeout(
+      () => {
+        if (document.visibilityState !== 'hidden') void load();
+      },
+      wait + 100 + spread,
+    );
+    return () => clearTimeout(timer);
+  }, [view, load]);
   const userId = session?.user?.id ?? '';
   usePartySounds(view, userId);
   const me = view?.players.find((p) => p.id === userId);
+  const waiting = view?.phase === 'lobby';
+  const playing = live && (view?.phase === 'question' || view?.phase === 'reveal');
+  useKeepAwake(me && waiting ? 'lobby' : playing ? 'game' : null, LOBBY_WAIT_MS);
+  useStartCall(Boolean(me && waiting), playing, load, LOBBY_WAIT_MS);
   const isHost = view?.hostId === userId;
   const mutate = (input: Parameters<typeof updateParty>[1]) => act(() => updateParty(code, input));
+  /** Just for fun: one that gets lost says nothing, and nothing waits for it. */
+  async function react(index: number, reaction: number) {
+    await updateParty(code, { action: 'react', index, reaction }).catch(() => undefined);
+    await load();
+  }
   async function copyCode() {
     try {
       await navigator.clipboard.writeText(code);
@@ -74,16 +153,64 @@ export function WikiBattleParty({ code }: { code: string }) {
       notify(`Group code: ${code}`);
     }
   }
-  async function invite() {
+  async function shareInvite() {
     const outcome = await shareLink({
       title: 'Group battle on WikiDecks',
       text: 'Join my group battle on WikiDecks',
-      url: `${window.location.origin}/battle/group/${code}`,
+      url: buildPartyLink(window.location.origin, code),
     });
     if (outcome === 'copied') notify('Invite link copied.', 'success');
     if (outcome === 'failed') notify(`Group code: ${code}`);
   }
+  /** The link opens the front page, where a friend finds a free pack: this game is over. */
+  async function shareResult({ ranking, recap }: PartyView) {
+    const text = partyShareText(
+      ranking,
+      userId,
+      recap.map((question) => question.knew),
+    );
+    const outcome = await shareLink(
+      { title: 'Group battle on WikiDecks', text, url: window.location.origin },
+      touchShareSheet(),
+      (url) => copyTextToClipboard(`${text}\n${url}`),
+    );
+    if (outcome === 'copied') notify('Result copied. Paste it to your friends.', 'success');
+    if (outcome === 'failed') notify('Could not share it from this browser.');
+  }
+  /** The invitation is a message: it rings their devices and waits in the conversation. */
+  async function inviteFriend(friend: { id: string; username: string }) {
+    setInvited((known) => ({ ...known, [friend.id]: 'Invited' }));
+    try {
+      await sendDirectMessage(friend.id, buildPartyLink(window.location.origin, code));
+    } catch (cause) {
+      setInvited(({ [friend.id]: _, ...others }) => others);
+      notify(errorMessage(cause, `Could not invite ${friend.username}.`));
+    }
+  }
+  async function playAgain() {
+    setOpening(true);
+    try {
+      const next = await playPartyAgain(code);
+      router.push(`/battle/group/${next.code}`);
+    } catch (cause) {
+      notify(cause instanceof Error ? cause.message : 'Could not open the next game.');
+      setOpening(false);
+    }
+  }
+  /** For who came too late for this game. */
+  async function joinNext(next: string) {
+    setOpening(true);
+    try {
+      await updateParty(next, { action: 'join' });
+      router.push(`/battle/group/${next}`);
+    } catch (cause) {
+      notify(errorMessage(cause, 'Could not join the next game.'));
+      setOpening(false);
+    }
+  }
   const finished = view?.phase === 'finished';
+  // The people you just played with are the easiest friends to make.
+  const friends = useBefriend(finished && Boolean(me));
   // The last question scrolled the page down, past the top of the result.
   const wasPlaying = useRef(false);
   useEffect(() => {
@@ -105,13 +232,27 @@ export function WikiBattleParty({ code }: { code: string }) {
             <h1 className="mt-1 font-mono text-3xl font-bold tracking-[0.2em] text-ink">{code}</h1>
           </div>
           {/* Nobody can join once the game has started. */}
-          {view?.phase === 'lobby' ? (
-            <button type="button" className="btn-ghost text-sm" onClick={() => void copyCode()}>
-              <Copy className="h-4 w-4" aria-hidden />
-              Copy code
-            </button>
+          {view?.phase === 'lobby' && !view.removed ? (
+            <div className="flex gap-2">
+              <button type="button" className="btn-ghost text-sm" onClick={() => void copyCode()}>
+                <Copy className="h-4 w-4" aria-hidden />
+                Copy code
+              </button>
+              <button type="button" className="btn-ghost text-sm" onClick={() => setScanning(true)}>
+                <QrCode className="h-4 w-4" aria-hidden />
+                QR code
+              </button>
+            </div>
           ) : null}
         </header>
+        {scanning && view?.phase === 'lobby' ? (
+          <QrWindow
+            title="Scan to join"
+            url={buildPartyLink(window.location.origin, code)}
+            caption={<span className="font-mono text-2xl tracking-[0.2em]">{code}</span>}
+            onClose={() => setScanning(false)}
+          />
+        ) : null}
         {error && missing ? (
           <div role="alert">
             <EmptyState
@@ -141,7 +282,16 @@ export function WikiBattleParty({ code }: { code: string }) {
             ? `The game is over. Your place: ${view.ranking.find((p) => p.id === userId)?.rank} of ${view.players.length}, with ${formatCount(me.score, 'point')}.`
             : ''}
         </p>
-        {view ? (
+        {view?.removed && view.phase !== 'cancelled' ? (
+          <section className="panel space-y-4 p-8 text-center">
+            <p role="status" className="text-ink-muted">
+              The host removed you from this group.
+            </p>
+            <Link href="/battle" className="btn-primary">
+              Back to battles
+            </Link>
+          </section>
+        ) : view ? (
           <>
             {view.phase === 'lobby' ? (
               <div className="grid grid-cols-1 gap-5 lg:grid-cols-[minmax(0,1fr)_20rem]">
@@ -153,8 +303,7 @@ export function WikiBattleParty({ code }: { code: string }) {
                     </span>
                   </div>
                   <p className="text-sm text-ink-muted">
-                    Each player can propose one Rare or higher card. Up to 15 cards are drawn, with
-                    catalog cards filling any gaps.
+                    Each player can propose one Rare or higher card. Catalog cards fill any gaps.
                   </p>
                   {!me ? (
                     <button
@@ -197,33 +346,57 @@ export function WikiBattleParty({ code }: { code: string }) {
                                 className="h-4 w-4 text-amber-700 dark:text-amber-300"
                                 aria-label="Host"
                               />
+                            ) : isHost ? (
+                              <button
+                                type="button"
+                                className="btn-ghost -my-1 -mr-1 min-h-10 min-w-10 shrink-0 !p-2"
+                                aria-label={`Remove ${p.username}`}
+                                onClick={() => setRemoving(p)}
+                              >
+                                <X className="h-4 w-4" aria-hidden />
+                              </button>
                             ) : null}
                           </li>
                         ))}
                       </ul>
-                      <button
-                        type="button"
-                        // The next thing to do until the group is large enough to start.
-                        className={cn(
-                          'w-full',
-                          view.players.length < 3 ? 'btn-primary' : 'btn-ghost text-sm',
-                        )}
-                        onClick={() => void invite()}
-                      >
-                        <Share2 className="h-4 w-4" aria-hidden />
-                        Invite friends
-                      </button>
+                      <div className="grid grid-cols-2 gap-2">
+                        <button
+                          type="button"
+                          // The next thing to do until the group is large enough to start.
+                          className={cn(
+                            'text-sm',
+                            view.players.length < 3 ? 'btn-primary' : 'btn-ghost',
+                          )}
+                          onClick={() => void shareInvite()}
+                        >
+                          <Share2 className="h-4 w-4" aria-hidden />
+                          Share the link
+                        </button>
+                        <button
+                          type="button"
+                          className="btn-ghost text-sm"
+                          onClick={() => setInviting(true)}
+                        >
+                          <Users className="h-4 w-4" aria-hidden />
+                          Invite friends
+                        </button>
+                      </div>
                       {!isHost && view.hostAway ? (
                         <p className="text-center text-sm text-ink-muted">
                           The host has left. Any player can start the game.
                         </p>
                       ) : null}
                       {isHost || view.hostAway ? (
+                        <GameLength length={length ?? view.length} onPick={setLength} />
+                      ) : null}
+                      {isHost || view.hostAway ? (
                         <button
                           type="button"
                           className="btn-primary w-full"
                           disabled={busy || view.players.length < 3}
-                          onClick={() => void mutate({ action: 'start' })}
+                          onClick={() =>
+                            void mutate({ action: 'start', length: length ?? view.length })
+                          }
                         >
                           Start game
                         </button>
@@ -275,21 +448,31 @@ export function WikiBattleParty({ code }: { code: string }) {
               </div>
             ) : null}
             {['question', 'reveal'].includes(view.phase) && !me ? (
-              <p className="panel p-8 text-ink-secondary">
-                This game has already started. Join a new group to play.
-              </p>
+              <section className="panel space-y-2 p-8 text-center">
+                <h2 className="text-xl font-semibold text-ink">This game has already started</h2>
+                <p className="text-ink-muted">
+                  Question {view.index + 1} of {view.total}. Stay here to join the next game.
+                </p>
+              </section>
             ) : null}
             {view.question && me ? (
               <PartyQuiz
                 view={view}
                 busy={busy}
                 onAnswer={(answer) => void mutate({ action: 'answer', index: view.index, answer })}
+                userId={userId}
+                onReact={(reaction) => void react(view.index, reaction)}
               />
             ) : null}
             {view.phase === 'cancelled' ? (
-              <p role="status" className="panel p-8 text-center text-ink-muted">
-                Group closed or expired.
-              </p>
+              <section className="panel space-y-4 p-8 text-center">
+                <p role="status" className="text-ink-muted">
+                  Group closed or expired.
+                </p>
+                <Link href="/battle" className="btn-primary">
+                  Back to battles
+                </Link>
+              </section>
             ) : null}
             {view.phase === 'finished' || (me && view.phase !== 'lobby') ? (
               <section className="panel space-y-4 p-6">
@@ -306,6 +489,14 @@ export function WikiBattleParty({ code }: { code: string }) {
                       {partyResult(view.ranking, userId)}
                     </p>
                     <p className="text-ink-muted">{formatCount(me.score, 'point')}</p>
+                    <button
+                      type="button"
+                      className="btn-ghost mt-3"
+                      onClick={() => void shareResult(view)}
+                    >
+                      <Share2 className="h-4 w-4" aria-hidden />
+                      Share my result
+                    </button>
                   </div>
                 ) : null}
                 <h2 className="flex items-center gap-2 text-xl font-semibold text-ink">
@@ -340,21 +531,67 @@ export function WikiBattleParty({ code }: { code: string }) {
                         avatarCard={view.photos?.[p.id] ?? null}
                         size={32}
                       />
-                      <span translate="no" className="min-w-0 flex-1 [overflow-wrap:anywhere]">
-                        {p.username}
+                      {finished && p.id !== userId ? (
+                        <Link
+                          prefetch={false}
+                          href={`/profile?userId=${encodeURIComponent(p.id)}`}
+                          translate="no"
+                          className="min-w-0 flex-1 [overflow-wrap:anywhere] hover:underline"
+                        >
+                          {p.username}
+                        </Link>
+                      ) : (
+                        <span translate="no" className="min-w-0 flex-1 [overflow-wrap:anywhere]">
+                          {p.username}
+                        </span>
+                      )}
+                      <Reaction of={view.reactions?.[p.id]} />
+                      {finished && me && p.id !== userId ? (
+                        <AddFriendButton player={p} friends={friends} inList />
+                      ) : null}
+                      <span className="min-w-16 shrink-0 text-right font-mono text-sm">
+                        {p.score} pts
                       </span>
-                      <span className="shrink-0 font-mono text-sm">{p.score} pts</span>
                     </li>
                   ))}
                 </ol>
+                {finished && !me && !view.next && live ? (
+                  <p className="text-sm text-ink-muted">
+                    If they play again, you can join them from here.
+                  </p>
+                ) : null}
                 {view.phase === 'finished' ? (
-                  <Link className="btn-primary" href="/battle">
-                    Back to battles
-                  </Link>
+                  <div className="flex flex-wrap gap-3">
+                    {me ? (
+                      <button
+                        type="button"
+                        className="btn-primary"
+                        disabled={opening}
+                        onClick={() => void playAgain()}
+                      >
+                        {view.next && view.next.by !== me.username
+                          ? `Join ${view.next.by}'s next game`
+                          : 'Play again'}
+                      </button>
+                    ) : view.next ? (
+                      <button
+                        type="button"
+                        className="btn-primary"
+                        disabled={opening}
+                        onClick={() => void joinNext(view.next!.code)}
+                      >
+                        Join {view.next.by}&apos;s next game
+                      </button>
+                    ) : null}
+                    <Link className={me || view.next ? 'btn-ghost' : 'btn-primary'} href="/battle">
+                      Back to battles
+                    </Link>
+                  </div>
                 ) : null}
               </section>
             ) : null}
-            {finished ? <PartyRecap questions={view.recap} /> : null}
+            {finished ? <Highlights of={view.highlights} /> : null}
+            {finished ? <PartyRecap questions={view.recap} players={view.players.length} /> : null}
             <details className="panel p-4 text-sm text-ink-muted">
               <summary className="cursor-pointer text-ink-body">How to score points</summary>
               <p className="mt-3">
@@ -373,6 +610,34 @@ export function WikiBattleParty({ code }: { code: string }) {
               </p>
             </details>
           </>
+        ) : null}
+        {inviting && view?.phase === 'lobby' ? (
+          <PlayerPickerModal
+            title="Invite friends"
+            label="Invite friends to this group battle"
+            settled={{
+              ...invited,
+              ...Object.fromEntries(view.players.map((p) => [p.id, 'Here'])),
+            }}
+            onClose={() => setInviting(false)}
+            onPick={(friend) => void inviteFriend(friend)}
+            above={<GuildInvite code={code} sent={guildTold} onSent={setGuildTold} />}
+          />
+        ) : null}
+        {removing && isHost && view?.phase === 'lobby' ? (
+          <ConfirmDialog
+            title={`Remove ${removing.username}?`}
+            confirmLabel="Remove"
+            danger
+            busy={busy}
+            onCancel={() => setRemoving(null)}
+            onConfirm={() => {
+              setRemoving(null);
+              void mutate({ action: 'remove', playerId: removing.id });
+            }}
+          >
+            They cannot come back to this group.
+          </ConfirmDialog>
         ) : null}
         {/* The host can start while a card is being chosen: the questions are timed. */}
         {picker && view?.phase === 'lobby' ? (
@@ -393,6 +658,89 @@ export function WikiBattleParty({ code }: { code: string }) {
   );
 }
 
+/** Posts the invitation in the player's guild chat; nothing for a guild of one. */
+function GuildInvite({
+  code,
+  sent,
+  onSent,
+}: {
+  code: string;
+  sent: boolean;
+  onSent: (sent: boolean) => void;
+}) {
+  const { notify } = useToast();
+  const [guild, setGuild] = useState<MyGuild | null>(null);
+  useEffect(() => {
+    let stale = false;
+    getMyGuild()
+      .then(({ guild: mine }) => {
+        if (!stale) setGuild(mine);
+      })
+      .catch(() => undefined);
+    return () => {
+      stale = true;
+    };
+  }, []);
+  if (!guild || (guild.playerCount ?? guild.memberCount) < 2) return null;
+  async function tell(guildId: string) {
+    onSent(true);
+    try {
+      await postGuildMessage(guildId, buildPartyLink(window.location.origin, code));
+    } catch (cause) {
+      onSent(false);
+      notify(errorMessage(cause, 'Could not post in your guild chat.'));
+    }
+  }
+  return (
+    <button
+      type="button"
+      disabled={sent}
+      onClick={() => void tell(guild.id)}
+      className="btn-ghost w-full shrink-0 !justify-start"
+    >
+      <Users className="h-4 w-4 shrink-0" aria-hidden />
+      <span translate="no" className="min-w-0 flex-1 truncate text-left">
+        {guild.name}
+      </span>
+      <span className="shrink-0 text-xs text-ink-muted">{sent ? 'Invited' : 'Guild chat'}</span>
+    </button>
+  );
+}
+
+/** How long the host wants the game to be. */
+function GameLength({ length, onPick }: { length: number; onPick: (length: number) => void }) {
+  return (
+    <div
+      role="radiogroup"
+      aria-label="Number of questions"
+      onKeyDown={moveWithArrows}
+      className="flex flex-wrap items-center gap-2"
+    >
+      <span className="text-sm text-ink-secondary" aria-hidden>
+        Questions
+      </span>
+      {PARTY_LENGTHS.map((choice) => (
+        <button
+          key={choice}
+          type="button"
+          role="radio"
+          aria-checked={choice === length}
+          tabIndex={choice === length ? 0 : -1}
+          onClick={() => onPick(choice)}
+          className={cn(
+            'min-h-10 min-w-12 flex-1 rounded-lg border px-3 text-sm font-medium tabular-nums transition-colors',
+            choice === length
+              ? 'border-blue-400 bg-blue-500/10 text-blue-700 dark:text-blue-300'
+              : 'border-surface-border bg-surface-sunken text-ink-secondary hover:border-slate-500',
+          )}
+        >
+          {choice}
+        </button>
+      ))}
+    </div>
+  );
+}
+
 /** The card a question is about, small beside its title. */
 function CardPicture({ card }: { card: NonNullable<PartyView['question']>['card'] }) {
   const [blur] = useArtworkBlur();
@@ -409,14 +757,117 @@ function CardPicture({ card }: { card: NonNullable<PartyView['question']>['card'
   );
 }
 
+const HIGHLIGHT = {
+  fastest: { label: 'Fastest', Icon: Zap, tint: 'text-amber-600 dark:text-amber-300' },
+  streak: { label: 'Best streak', Icon: Flame, tint: 'text-orange-700 dark:text-orange-400' },
+  alone: { label: 'Lone expert', Icon: Lightbulb, tint: 'text-emerald-700 dark:text-emerald-300' },
+  toughest: {
+    label: 'Toughest question',
+    Icon: Mountain,
+    tint: 'text-blue-700 dark:text-blue-300',
+  },
+} as const;
+
+/** The moments of the game its players will talk about. */
+function Highlights({ of }: { of: PartyView['highlights'] }) {
+  if (of.length === 0) return null;
+  return (
+    <section className="panel space-y-4 p-5" aria-labelledby="party-highlights">
+      <h2 id="party-highlights" className="font-semibold text-ink">
+        Highlights
+      </h2>
+      <ul className="grid gap-3 sm:grid-cols-2">
+        {of.map(({ kind, who, detail }) => {
+          const { label, Icon, tint } = HIGHLIGHT[kind];
+          return (
+            <li key={kind} className="flex items-center gap-3 rounded-lg bg-surface-sunken p-3">
+              <Icon className={cn('h-6 w-6 shrink-0', tint)} aria-hidden />
+              <div className="min-w-0">
+                <p className="text-xs uppercase tracking-widest text-ink-muted">{label}</p>
+                <p translate="no" className="font-medium text-ink [overflow-wrap:anywhere]">
+                  {who}
+                </p>
+                <p className="text-sm text-ink-muted">{detail}</p>
+              </div>
+            </li>
+          );
+        })}
+      </ul>
+    </section>
+  );
+}
+
+/** What a player thinks of the answer, beside their name. */
+function Reaction({ of }: { of: number | undefined }) {
+  const reaction = of === undefined ? undefined : PARTY_REACTIONS[of];
+  if (!reaction) return null;
+  return (
+    <span role="img" aria-label={reaction[1]} className="animate-fade-in shrink-0 text-xl">
+      {reaction[0]}
+    </span>
+  );
+}
+
+/** One tap to laugh or sigh together while the answer is shown. */
+function Reactions({
+  sent,
+  userId,
+  onReact,
+}: {
+  sent: Record<string, number>;
+  userId: string;
+  onReact: (reaction: number) => void;
+}) {
+  const [tapped, setTapped] = useState<number | null>(null);
+  const mine = tapped ?? sent[userId];
+  const everyone = Object.values(mine === undefined ? sent : { ...sent, [userId]: mine });
+  return (
+    <div role="group" aria-label="React" className="flex flex-wrap gap-2">
+      {PARTY_REACTIONS.map(([emoji, name], i) => {
+        const count = everyone.filter((one) => one === i).length;
+        return (
+          <button
+            key={name}
+            type="button"
+            aria-pressed={mine === i}
+            aria-label={count > 0 ? `${name}, ${count}` : name}
+            className={cn(
+              'flex h-11 min-w-11 items-center justify-center gap-1.5 rounded-full px-2.5 text-xl ring-1 transition-colors',
+              mine === i
+                ? 'bg-blue-500/15 ring-blue-500/50'
+                : 'bg-surface-sunken ring-surface-border hover:bg-surface-raised',
+            )}
+            onClick={() => {
+              if (mine === i) return;
+              setTapped(i);
+              onReact(i);
+            }}
+          >
+            <span aria-hidden>{emoji}</span>
+            {count > 0 ? (
+              <span aria-hidden className="font-mono text-sm text-ink-body">
+                {count}
+              </span>
+            ) : null}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
 function PartyQuiz({
   view,
   busy,
+  userId,
   onAnswer,
+  onReact,
 }: {
   view: PartyView;
   busy: boolean;
+  userId: string;
   onAnswer: (answer: number) => void;
+  onReact: (reaction: number) => void;
 }) {
   const [seconds, setSeconds] = useState(0);
   // Shown as chosen at once: on a slow phone the server's word takes seconds.
@@ -497,6 +948,9 @@ function PartyQuiz({
           </span>{' '}
           · {view.index + 1 === view.total ? 'Final ranking' : 'Next question'} in {seconds}s
         </p>
+      ) : null}
+      {view.reactions ? (
+        <Reactions key={view.index} sent={view.reactions} userId={userId} onReact={onReact} />
       ) : null}
       {reveal && correct !== undefined ? (
         <FactExplanation

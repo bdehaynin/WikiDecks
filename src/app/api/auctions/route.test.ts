@@ -46,6 +46,7 @@ vi.mock('@/lib/prisma', () => ({
   prisma: {
     auction: { findMany: vi.fn(), findFirst: vi.fn(async () => null) },
     bid: { findMany: vi.fn(async () => []), groupBy: vi.fn(async () => []) },
+    user: { findUnique: vi.fn(async () => ({ coins: 120 })) },
   },
 }));
 
@@ -189,6 +190,14 @@ describe('GET /api/auctions', () => {
         limit: 2,
         offset: 4,
       }),
+    );
+  });
+
+  it('keeps to what the player can pay, with the coins they have now', async () => {
+    mockedUserId.mockResolvedValue('u-1');
+    await GET(new Request('http://localhost/api/auctions?sort=budget'));
+    expect(mockedPage).toHaveBeenCalledWith(
+      expect.objectContaining({ sort: 'budget', within: { playerId: 'u-1', coins: 120 } }),
     );
   });
 

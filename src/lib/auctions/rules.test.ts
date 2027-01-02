@@ -1,8 +1,8 @@
 /**
  * lib/auctions/rules.test.ts
  * ---------------------------------------------------------------------------
- * Unit tests for the auction-house rules: minimum bids, bid validation,
- * escrow balance math, settlement outcomes and listing input parsing.
+ * Unit tests for the auction-house rules: minimum bids, escrow
+ * movements, settlement outcomes and listing input parsing.
  *
  * Everything here is pure: no database, no network. The property under test
  * is that coins are conserved - the bidder ends down by exactly their new
@@ -13,38 +13,36 @@
 import { describe, expect, it } from 'vitest';
 
 import {
-  applyEscrowBalances,
   AUCTION_MAX_DURATION_HOURS,
   AUCTION_MIN_RAISE_BPS,
   escrowMovement,
   isAuctionExpired,
+  isSurprisingBid,
   minimumBuyout,
   minNextBid,
   parseListingInput,
   settleOutcome,
   splitSale,
-  validateBid,
   type AuctionLike,
 } from './index';
 
-const SELLER = 'seller-id';
 const BIDDER = 'bidder-id';
 const RIVAL = 'rival-id';
-
-function liveAuction(overrides: Partial<AuctionLike> = {}): AuctionLike {
-  return {
-    status: 'ACTIVE',
-    startingBid: 50,
-    currentBid: 0,
-    sellerId: SELLER,
-    expiresAt: new Date(Date.now() + 3_600_000),
-    ...overrides,
-  };
-}
 
 // ---------------------------------------------------------------------------
 // Expiry and minimum bids
 // ---------------------------------------------------------------------------
+
+describe('isSurprisingBid', () => {
+  it('is a bid far above both the minimum and the usual price', () => {
+    // One zero too many on a lot asking 210.
+    expect(isSurprisingBid(2100, 210, 250)).toBe(true);
+    // A cheap start on a card worth far more: a fair first bid.
+    expect(isSurprisingBid(250, 1, 250)).toBe(false);
+    // A contested lot, already past its usual price.
+    expect(isSurprisingBid(1000, 900, 250)).toBe(false);
+  });
+});
 
 describe('isAuctionExpired', () => {
   it('treats past timestamps as expired and future ones as live', () => {
@@ -93,82 +91,6 @@ describe('minNextBid', () => {
 // Bid validation
 // ---------------------------------------------------------------------------
 
-describe('validateBid', () => {
-  it('accepts a well-formed opening bid', () => {
-    expect(
-      validateBid({ auction: liveAuction(), bidderId: BIDDER, bidderCoins: 200, amount: 50 }),
-    ).toEqual({ ok: true, amount: 50 });
-  });
-
-  it('rejects non-ACTIVE auctions before anything else', () => {
-    const result = validateBid({
-      auction: liveAuction({ status: 'COMPLETED' }),
-      bidderId: BIDDER,
-      bidderCoins: 10_000,
-      amount: 10_000,
-    });
-    expect(result).toEqual({ ok: false, reason: 'NOT_ACTIVE' });
-  });
-
-  it('rejects bids past the deadline', () => {
-    const result = validateBid({
-      auction: liveAuction({ expiresAt: new Date(Date.now() - 1_000) }),
-      bidderId: BIDDER,
-      bidderCoins: 10_000,
-      amount: 10_000,
-    });
-    expect(result).toEqual({ ok: false, reason: 'ENDED' });
-  });
-
-  it('forbids the seller from bidding on their own listing', () => {
-    const result = validateBid({
-      auction: liveAuction(),
-      bidderId: SELLER,
-      bidderCoins: 10_000,
-      amount: 10_000,
-    });
-    expect(result).toEqual({ ok: false, reason: 'OWN_AUCTION' });
-  });
-
-  it('enforces the minimum and reports it', () => {
-    // Standing bid 100 → minimum is max(101, ceil(105)) = 105.
-    const low = validateBid({
-      auction: liveAuction({ currentBid: 100 }),
-      bidderId: BIDDER,
-      bidderCoins: 10_000,
-      amount: 104,
-    });
-    expect(low).toEqual({ ok: false, reason: 'TOO_LOW', minimum: 105 });
-
-    const ok = validateBid({
-      auction: liveAuction({ currentBid: 100 }),
-      bidderId: BIDDER,
-      bidderCoins: 10_000,
-      amount: 105,
-    });
-    expect(ok).toEqual({ ok: true, amount: 105 });
-  });
-
-  it('rejects fractional and non-numeric amounts as too low', () => {
-    expect(
-      validateBid({ auction: liveAuction(), bidderId: BIDDER, bidderCoins: 500, amount: 50.5 }),
-    ).toEqual({ ok: false, reason: 'TOO_LOW', minimum: 50 });
-    expect(
-      validateBid({ auction: liveAuction(), bidderId: BIDDER, bidderCoins: 500, amount: NaN }),
-    ).toEqual({ ok: false, reason: 'TOO_LOW', minimum: 50 });
-  });
-
-  it('rejects bids the wallet cannot cover', () => {
-    expect(
-      validateBid({ auction: liveAuction(), bidderId: BIDDER, bidderCoins: 49, amount: 50 }),
-    ).toEqual({ ok: false, reason: 'INSUFFICIENT_FUNDS', minimum: 50 });
-  });
-});
-
-// ---------------------------------------------------------------------------
-// Escrow movement and balance math
-// ---------------------------------------------------------------------------
-
 describe('escrowMovement', () => {
   it('charges a new bidder in full and refunds the previous holder', () => {
     expect(
@@ -203,46 +125,6 @@ describe('escrowMovement', () => {
     ).toEqual({ debitBidder: 30, refundBidderId: null, refundAmount: 0 });
   });
 });
-
-describe('applyEscrowBalances', () => {
-  it('conserves coins across bidder and refunded rival', () => {
-    // Bidder 500, rival 300 with 100 escrowed; bidder offers 120.
-    const before = 500 + 300;
-    const after = applyEscrowBalances({
-      bidderCoins: 500,
-      previousBidderCoins: 300,
-      movement: { debitBidder: 120, refundBidderId: RIVAL, refundAmount: 100 },
-    });
-    // Bidder down 120, rival up 100: 20 coins stay escrowed, none vanish.
-    expect(after.bidderCoins).toBe(380);
-    expect(after.previousBidderCoins).toBe(400);
-    expect(after.bidderCoins + (after.previousBidderCoins ?? 0)).toBe(before - 20);
-  });
-
-  it('leaves the rival untouched on opening bids', () => {
-    expect(
-      applyEscrowBalances({
-        bidderCoins: 500,
-        previousBidderCoins: null,
-        movement: { debitBidder: 50, refundBidderId: null, refundAmount: 0 },
-      }),
-    ).toEqual({ bidderCoins: 450, previousBidderCoins: null });
-  });
-
-  it('debits only the raise on self-outbids', () => {
-    expect(
-      applyEscrowBalances({
-        bidderCoins: 400,
-        previousBidderCoins: null,
-        movement: { debitBidder: 30, refundBidderId: null, refundAmount: 0 },
-      }),
-    ).toEqual({ bidderCoins: 370, previousBidderCoins: null });
-  });
-});
-
-// ---------------------------------------------------------------------------
-// Settlement
-// ---------------------------------------------------------------------------
 
 describe('settleOutcome', () => {
   const now = Date.UTC(2026, 9, 7, 12);

@@ -26,5 +26,27 @@
       "type": "image/png",
       "purpose": "maskable"
     }
+  ],
+  "shortcuts": [
+    {
+      "name": "Open a pack",
+      "url": "/pack",
+      "icons": [{ "src": "/icons/icon-192.png?v=2", "sizes": "192x192", "type": "image/png" }]
+    },
+    {
+      "name": "Battle",
+      "url": "/battle",
+      "icons": [{ "src": "/icons/icon-192.png?v=2", "sizes": "192x192", "type": "image/png" }]
+    },
+    {
+      "name": "Auctions",
+      "url": "/auctions",
+      "icons": [{ "src": "/icons/icon-192.png?v=2", "sizes": "192x192", "type": "image/png" }]
+    },
+    {
+      "name": "My collection",
+      "url": "/collection",
+      "icons": [{ "src": "/icons/icon-192.png?v=2", "sizes": "192x192", "type": "image/png" }]
+    }
   ]
 }

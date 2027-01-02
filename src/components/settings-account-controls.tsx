@@ -35,7 +35,12 @@ import {
   type EmailPreferences,
 } from '@/lib/email-preferences';
 import type { SeasonId } from '@/lib/seasons';
-import { useArtworkBlur, useBlockedWords, useSeasonalThemeEnabled } from '@/lib/settings';
+import {
+  useArtworkBlur,
+  useBlockedWords,
+  useSeasonalThemeEnabled,
+  useStreamingMode,
+} from '@/lib/settings';
 import { disableWebPush, enableWebPush, getWebPushState, type WebPushState } from '@/lib/web-push';
 import { isStandaloneDisplay, OPEN_INSTALL_PROMPT_EVENT } from '@/lib/pwa';
 import { BlockPlayerButton } from '@/components/block-player-button';
@@ -316,6 +321,7 @@ const PRIVACY_ROWS: { key: PrivacyKey; label: string; off: string }[] = [
 /** Who outside the friends list can message or challenge this player (trades are friends-only). */
 export function PrivacySettings() {
   const [values, setValues] = useState<Record<PrivacyKey, boolean> | null>(null);
+  const [streaming, setStreaming] = useStreamingMode();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const { notify } = useToast();
@@ -389,6 +395,20 @@ export function PrivacySettings() {
       <p className="text-xs leading-relaxed text-ink-muted">
         Friends can always message, challenge and trade with you.
       </p>
+      <div className="flex items-center justify-between gap-4 border-t border-surface-border pt-4">
+        <span className="text-sm text-ink-body">
+          Streaming mode
+          <span className="mt-1 block text-xs leading-relaxed text-ink-muted">
+            Hides your email, maximum bids and message previews on this device.
+          </span>
+        </span>
+        <Switch
+          label="Streaming mode"
+          checked={streaming}
+          onChange={() => setStreaming(!streaming)}
+          onTrackClassName="bg-blue-500"
+        />
+      </div>
       {error ? (
         <p role="alert" className="text-xs text-red-700 dark:text-red-300">
           {error}

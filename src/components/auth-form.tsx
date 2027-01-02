@@ -22,6 +22,7 @@ import { getProviders, signIn } from 'next-auth/react';
 import { BOOSTER_CAP } from '@/lib/boosters';
 import { inviteLine, signInLine, SIGN_IN_THROTTLED, SIGN_IN_UNAVAILABLE } from '@/lib/auth-entry';
 import { SELLER } from '@/lib/legal';
+import { likelyEmail } from '@/lib/email-typo';
 import { suspensionMessage } from '@/lib/moderation';
 import { isInAppBrowser } from '@/lib/platform';
 import { markFreshLogin } from '@/lib/pwa';
@@ -29,6 +30,7 @@ import { currentSource, withSource } from '@/lib/visit-memory';
 import { AlertCircle, Loader2 } from 'lucide-react';
 
 import { registerErrors, type RegisterField } from '@/lib/register-input';
+import { parseUsername } from '@/lib/username';
 
 import { isTurnstileConfigured, TurnstileWidget } from './turnstile-widget';
 import { useEarlyTyping } from './use-early-typing';
@@ -40,6 +42,8 @@ interface AuthFormProps {
   onModeChange?: (mode: AuthMode) => void;
   /** Cards from a first pack opened without an account, waiting for a new one. */
   guestCards?: number;
+  /** The player whose link brought them here. */
+  inviter?: string | null;
 }
 
 /**
@@ -66,6 +70,46 @@ export function safeCallbackUrl(raw: string | null | undefined): string {
   }
 }
 
+/** What the server says of a name being typed; anything else waits for the form to be sent. */
+type NameState = 'available' | 'taken' | 'blocked';
+
+const NAME_REFUSED = {
+  taken: 'That username is already taken.',
+  blocked: 'This username contains a word that is not allowed.',
+};
+
+/**
+ * Checks the name once the player stops typing, so a taken one is known before
+ * the form is sent. Silent when the answer does not come: sending checks again.
+ */
+function useNameState(username: string, active: boolean): NameState | null {
+  const name = username.trim();
+  const [answer, setAnswer] = useState<{ name: string; state: NameState } | null>(null);
+  useEffect(() => {
+    if (!active || !parseUsername(name).ok) return;
+    const controller = new AbortController();
+    const timer = setTimeout(() => {
+      void fetch(`/api/auth/username-available?u=${encodeURIComponent(name)}`, {
+        signal: controller.signal,
+        cache: 'no-store',
+      })
+        .then(async (response) => {
+          if (!response.ok) return;
+          const { state } = (await response.json()) as { state?: unknown };
+          if (state === 'available' || state === 'taken' || state === 'blocked') {
+            setAnswer({ name, state });
+          }
+        })
+        .catch(() => undefined);
+    }, 450);
+    return () => {
+      clearTimeout(timer);
+      controller.abort();
+    };
+  }, [name, active]);
+  return active && answer?.name === name ? answer.state : null;
+}
+
 /** Said only after a right password, or by Google: nobody else learns that an account is suspended. */
 function suspendedLine(code: string | null | undefined): string | null {
   const line = suspensionMessage(code);
@@ -81,12 +125,12 @@ export function AuthFormFor({
   mode,
   onModeChange,
   guestCards,
+  inviter,
   address: searchParams,
 }: AuthFormProps & { address: Pick<URLSearchParams, 'get'> }) {
-  const callbackUrl = guestCards
-    ? // Straight to the cards they just chose to keep.
-      '/collection'
-    : safeCallbackUrl(searchParams.get('callbackUrl'));
+  const wanted = safeCallbackUrl(searchParams.get('callbackUrl'));
+  // Straight to the cards they just chose to keep, or to the friend who invited them.
+  const callbackUrl = guestCards && !inviteLine(wanted) ? '/collection' : wanted;
   // The form falls back to a page of its own when nobody asked for one.
   const reason = guestCards
     ? 'These cards go to a new account only. Sign in to play with your own.'
@@ -97,6 +141,7 @@ export function AuthFormFor({
   const [email, setEmail] = useState('');
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
+  const [packReminders, setPackReminders] = useState(false);
   const formRef = useRef<HTMLFormElement>(null);
   const ready = useEarlyTyping(formRef, {
     email: setEmail,
@@ -109,6 +154,10 @@ export function AuthFormFor({
       : suspendedLine(searchParams.get('error')),
   );
   const [fieldErrors, setFieldErrors] = useState<Partial<Record<RegisterField, string>>>({});
+  // Their email has an account: signing in is one tap away.
+  const [emailTaken, setEmailTaken] = useState(false);
+  // Looked at once they leave the field: half an address always looks wrong.
+  const [meantEmail, setMeantEmail] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
   // The email of an account request whose answer never came, or whose sign-in failed: the
   // account may exist, so the next try signs in first instead of saying the email is taken.
@@ -143,10 +192,25 @@ export function AuthFormFor({
     setShownMode(mode);
     setError(null);
     setFieldErrors({});
+    setEmailTaken(false);
+    setMeantEmail(null);
     setTurnstileToken(null);
   }
 
   const isRegister = mode === 'register';
+  const nameState = useNameState(username, isRegister);
+  const nameRefused =
+    nameState === 'taken' || nameState === 'blocked' ? NAME_REFUSED[nameState] : undefined;
+
+  /** An error is about what was typed then: changing it takes the error away. */
+  function edit(field: RegisterField, value: string) {
+    ({ email: setEmail, username: setUsername, password: setPassword })[field](value);
+    setFieldErrors(({ [field]: _gone, ...others }) => others);
+    if (field === 'email') {
+      setEmailTaken(false);
+      setMeantEmail(null);
+    }
+  }
   const botCheckPassed = !isRegister || !isTurnstileConfigured || turnstileToken !== null;
 
   async function handleGoogle() {
@@ -180,9 +244,17 @@ export function AuthFormFor({
     event.preventDefault();
     setError(null);
     // A typo is caught here, before the single-use security check is spent.
-    const wrong = isRegister ? registerErrors({ email, username, password }) : {};
+    // After a try whose answer never came, the name may be taken by this very account.
+    const mine = maybeCreated.current === email.trim().toLowerCase();
+    const wrong = isRegister
+      ? {
+          ...(nameRefused && !mine ? { username: nameRefused } : {}),
+          ...registerErrors({ email, username, password }),
+        }
+      : {};
     setFieldErrors(wrong);
-    const firstWrong = Object.keys(wrong)[0];
+    setEmailTaken(false);
+    const firstWrong = (['email', 'username', 'password'] as const).find((field) => wrong[field]);
     if (firstWrong) {
       document.getElementById(firstWrong)?.focus();
       return;
@@ -200,10 +272,7 @@ export function AuthFormFor({
       });
 
     try {
-      let result =
-        isRegister && maybeCreated.current === email.trim().toLowerCase()
-          ? await enter()
-          : undefined;
+      let result = isRegister && mine ? await enter() : undefined;
 
       if (isRegister && (!result || result.error)) {
         maybeCreated.current = email.trim().toLowerCase();
@@ -216,6 +285,7 @@ export function AuthFormFor({
             password,
             turnstileToken,
             source: currentSource(),
+            packReminders,
           }),
         });
 
@@ -230,6 +300,8 @@ export function AuthFormFor({
           const message = data.error ?? 'Could not create your account.';
           if (data.field === 'email' || data.field === 'username' || data.field === 'password') {
             setFieldErrors({ [data.field]: message });
+            setEmailTaken(data.field === 'email' && response.status === 409);
+            document.getElementById(data.field)?.focus();
           } else {
             setError(message);
           }
@@ -282,7 +354,7 @@ export function AuthFormFor({
         <p className="mt-1 text-sm text-ink-muted">
           {guestCards
             ? `Your ${guestCards} cards go to this account, and ${BOOSTER_CAP - 1} more packs are ready to open.`
-            : (inviteLine(callbackUrl) ??
+            : (inviteLine(callbackUrl, inviter) ??
               'New accounts start with 10 packs. Earn WikiCoins through play.')}
         </p>
       ) : reason ? (
@@ -303,9 +375,28 @@ export function AuthFormFor({
           autoComplete="email"
           required
           value={email}
-          onChange={setEmail}
+          onChange={(value) => edit('email', value)}
+          onBlur={() => setMeantEmail(isRegister ? likelyEmail(email) : null)}
           error={fieldErrors.email}
         />
+        {meantEmail && !emailTaken ? (
+          <button
+            type="button"
+            onClick={() => edit('email', meantEmail)}
+            className="!mt-1 text-left text-xs font-semibold text-ink-accent hover:underline"
+          >
+            Did you mean {meantEmail}?
+          </button>
+        ) : null}
+        {emailTaken && onModeChange ? (
+          <button
+            type="button"
+            onClick={() => onModeChange('login')}
+            className="!mt-1 text-xs font-semibold text-ink-accent hover:underline"
+          >
+            Sign in with this email
+          </button>
+        ) : null}
 
         {isRegister ? (
           <Field
@@ -315,9 +406,13 @@ export function AuthFormFor({
             autoComplete="username"
             required
             value={username}
-            onChange={setUsername}
-            error={fieldErrors.username}
-            hint="3-24 characters: letters, numbers, underscores or hyphens."
+            onChange={(value) => edit('username', value)}
+            error={fieldErrors.username ?? nameRefused}
+            hint={
+              nameState === 'available'
+                ? 'This username is free.'
+                : '3-24 characters: letters, numbers, underscores or hyphens.'
+            }
           />
         ) : null}
 
@@ -328,7 +423,7 @@ export function AuthFormFor({
           autoComplete={isRegister ? 'new-password' : 'current-password'}
           required
           value={password}
-          onChange={setPassword}
+          onChange={(value) => edit('password', value)}
           error={fieldErrors.password}
           {...(isRegister ? { hint: 'At least 8 characters.' } : {})}
         />
@@ -347,6 +442,18 @@ export function AuthFormFor({
             </Link>
           </p>
         )}
+
+        {isRegister ? (
+          <label className="flex cursor-pointer items-center gap-2.5 text-sm text-ink-secondary">
+            <input
+              type="checkbox"
+              checked={packReminders}
+              onChange={(event) => setPackReminders(event.target.checked)}
+              className="h-4 w-4 shrink-0 accent-blue-600"
+            />
+            Email me when free packs are waiting
+          </label>
+        ) : null}
 
         {isRegister && isTurnstileConfigured ? (
           <TurnstileWidget onVerify={setTurnstileToken} resetSignal={turnstileSignal} />
@@ -476,6 +583,7 @@ interface FieldProps {
   type: string;
   value: string;
   onChange: (value: string) => void;
+  onBlur?: () => void;
   autoComplete: string;
   required?: boolean;
   hint?: string;
@@ -488,6 +596,7 @@ function Field({
   type,
   value,
   onChange,
+  onBlur,
   autoComplete,
   required,
   hint,
@@ -509,8 +618,9 @@ function Field({
         required={required}
         autoComplete={autoComplete}
         onChange={(event) => onChange(event.target.value)}
+        onBlur={onBlur}
         aria-invalid={error ? true : undefined}
-        aria-describedby={error ? `${id}-error` : undefined}
+        aria-describedby={error ? `${id}-error` : hint ? `${id}-hint` : undefined}
         className="w-full rounded-lg border border-surface-border bg-surface-sunken px-3 py-2 text-sm text-ink-body placeholder:text-ink-muted focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500 aria-[invalid=true]:border-red-500"
       />
       {error ? (
@@ -518,7 +628,9 @@ function Field({
           {error}
         </p>
       ) : hint ? (
-        <p className="mt-1 text-[11px] text-ink-muted">{hint}</p>
+        <p id={`${id}-hint`} aria-live="polite" className="mt-1 text-xs text-ink-muted">
+          {hint}
+        </p>
       ) : null}
     </div>
   );

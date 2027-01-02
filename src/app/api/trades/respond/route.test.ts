@@ -7,9 +7,12 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { getCurrentUserId } from '@/lib/auth/session';
+import { pushTradeAnswer } from '@/lib/server/friend-push';
 import { respondTrade } from '@/lib/server/trades';
 import { POST } from './route';
 
+vi.mock('@/lib/server/friend-push', () => ({ pushTradeAnswer: vi.fn() }));
+vi.mock('@/lib/server/note-played', () => ({ notePlayed: vi.fn() }));
 vi.mock('@/lib/auth/session', () => ({ getCurrentUserId: vi.fn() }));
 vi.mock('@/lib/server/trades', () => ({ respondTrade: vi.fn() }));
 
@@ -56,5 +59,15 @@ describe('POST /api/trades/respond', () => {
     const body = (await res.json()) as { code: string; error: string };
     expect(body.code).toBe('FAVORITE');
     expect(body.error).toMatch(/remove it from your favorites/i);
+  });
+
+  it('tells the player who made the offer about a yes or a no, not about their own cancel', async () => {
+    mockedUserId.mockResolvedValue('u-2');
+    mockedRespond.mockResolvedValue({ kind: 'ok', tradeId: 't-1' } as never);
+    await POST(post({ tradeId: 't-1', action: 'CANCEL' }));
+    expect(pushTradeAnswer).not.toHaveBeenCalled();
+    await POST(post({ tradeId: 't-1', action: 'ACCEPT' }));
+    await POST(post({ tradeId: 't-1', action: 'REJECT' }));
+    expect(pushTradeAnswer).toHaveBeenCalledTimes(2);
   });
 });

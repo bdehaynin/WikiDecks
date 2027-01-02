@@ -147,12 +147,14 @@ export async function contactAllowed(
   return contactAnswer(senderId, receiverId, kind, facts, db);
 }
 
-/** Both answers at once, and whether `senderId` blocked the other, from one look. */
+/** Both answers at once, whether `senderId` blocked the other, and whether they can trade. */
 export async function contactWith(senderId: string, receiverId: string) {
   const facts = await contactFacts(senderId, receiverId, prisma);
+  const message = await contactAnswer(senderId, receiverId, 'message', facts, prisma);
   return {
     blocked: facts.block === 'mine',
-    message: await contactAnswer(senderId, receiverId, 'message', facts, prisma),
+    trade: facts.friends && message.ok,
+    message,
     challenge: await contactAnswer(senderId, receiverId, 'challenge', facts, prisma),
   };
 }
@@ -206,19 +208,22 @@ export async function friendsOf(userId: string, cursor?: string | null): Promise
   const now = Date.now();
   const pageRows = rows.slice(0, FRIEND_LIST_PAGE_SIZE);
   return {
-    friends: withRelated(pageRows, 'requester', 'addressee').map((row) => {
-      const other = row.requesterId === userId ? row.addressee : row.requester;
-      const seenAt = other.lastSeenAt?.getTime() ?? 0;
-      return {
-        friendshipId: row.id,
-        userId: other.id,
-        username: other.username,
-        avatar: other.avatar,
-        avatarCard: toAvatarCardView(other),
-        lastSeenAt: other.lastSeenAt?.toISOString() ?? null,
-        online: now - seenAt < ONLINE_WINDOW_MS,
-      };
-    }),
+    // Who is here now first, then who was here last.
+    friends: withRelated(pageRows, 'requester', 'addressee')
+      .map((row) => {
+        const other = row.requesterId === userId ? row.addressee : row.requester;
+        const seenAt = other.lastSeenAt?.getTime() ?? 0;
+        return {
+          friendshipId: row.id,
+          userId: other.id,
+          username: other.username,
+          avatar: other.avatar,
+          avatarCard: toAvatarCardView(other),
+          lastSeenAt: other.lastSeenAt?.toISOString() ?? null,
+          online: now - seenAt < ONLINE_WINDOW_MS,
+        };
+      })
+      .sort((a, b) => (b.lastSeenAt ?? '').localeCompare(a.lastSeenAt ?? '')),
     nextCursor: rows.length > FRIEND_LIST_PAGE_SIZE ? (pageRows.at(-1)?.id ?? null) : null,
   };
 }

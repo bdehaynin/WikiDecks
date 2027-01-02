@@ -293,6 +293,7 @@ model User {
   authTokens           AuthToken[]
   reportsMade          Report[]              @relation("Reporter")
   reportsReceived      Report[]              @relation("Reported")
+  feedback             Feedback[]
   moderationActions    ModerationAction[]
 
   @@index([createdAt])
@@ -382,6 +383,7 @@ model Card {
   rotatingThemes  RotatingThemeCard[]
   sales           MarketSale[]
   auctions        Auction[]
+  tradeArticles   TradeArticle[]
   avatarUsers     User[]             @relation("UserAvatarCard")
   coverUsers      User[]             @relation("UserCoverCard")
   firstPulledBy   User?              @relation("CardFirstPuller", fields: [firstPulledByUserId], references: [id], onDelete: SetNull)
@@ -796,8 +798,7 @@ model Auction {
   createdAt       DateTime      @default(now())
   updatedAt       DateTime      @updatedAt
 
-  /// To become SetNull once the version before `cardId` can no longer be rolled back to.
-  userCard      UserCard? @relation(fields: [userCardId], references: [id], onDelete: Cascade)
+  userCard      UserCard? @relation(fields: [userCardId], references: [id], onDelete: SetNull)
   card          Card      @relation(fields: [cardId], references: [id], onDelete: Cascade)
   seller        User      @relation("AuctionSeller", fields: [sellerId], references: [id], onDelete: Cascade)
   highestBidder User?     @relation("AuctionHighestBidder", fields: [highestBidderId], references: [id], onDelete: SetNull)
@@ -886,6 +887,7 @@ model Trade {
   sender       User        @relation("TradeSender", fields: [senderId], references: [id], onDelete: Cascade)
   receiver     User        @relation("TradeReceiver", fields: [receiverId], references: [id], onDelete: Cascade)
   offeredCards TradeCard[]
+  articles     TradeArticle[]
 
   @@index([receiverId, status])
   @@index([senderId, status])
@@ -911,6 +913,25 @@ model TradeCard {
   @@index([tradeId])
   @@index([userCardId])
   @@map("trade_cards")
+}
+
+/// What a trade is about, kept for good: a `TradeCard` goes when its copy is recycled.
+///
+/// Written by the database (trigger `trade_cards_keep_article`) with each `TradeCard`, never by
+/// the code. `userCardId` is deliberately not a relation: the copy may be gone.
+model TradeArticle {
+  tradeId    String
+  userCardId String
+  side       String
+  cardId     String
+  isShiny    Boolean @default(false)
+
+  trade Trade @relation(fields: [tradeId], references: [id], onDelete: Cascade)
+  card  Card  @relation(fields: [cardId], references: [id], onDelete: Cascade)
+
+  @@id([tradeId, userCardId])
+  @@index([cardId])
+  @@map("trade_articles")
 }
 
 /// A persistent player group.
@@ -2058,6 +2079,27 @@ model Report {
   @@index([reportedId])
   @@index([reporterId])
   @@map("reports")
+}
+
+/// What a player writes to the site's owner from "Send feedback": a bug, an idea.
+/// Answered ones are deleted a year later (`forgetOldFeedback`).
+model Feedback {
+  id        String    @id @default(cuid())
+  userId    String
+  message   String
+  /// The page it was sent from, without its query: "/battle/abc".
+  page      String?
+  /// "Safari on iPhone, 390 x 844"
+  device    String?
+  createdAt DateTime  @default(now())
+  /// Null while it waits on `/admin/feedback`.
+  closedAt  DateTime?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([closedAt, createdAt])
+  @@index([userId])
+  @@map("feedback")
 }
 
 /// What moderators did to an account, kept as long as the account exists.

@@ -77,4 +77,22 @@ describe('friendsOf', () => {
 
     expect(page.friends.map((friend) => friend.username)).toEqual(['Friend 0', 'Friend 2']);
   });
+
+  it('lists who was here last first, and who never came back last', async () => {
+    const seen = (index: number, minutesAgo: number) => {
+      const row = friendship(index);
+      const lastSeenAt = new Date(Date.now() - minutesAgo * 60_000);
+      return { ...row, addressee: { ...row.addressee, lastSeenAt } };
+    };
+    mocks.findMany.mockResolvedValue([friendship(0), seen(1, 900), seen(2, 1), seen(3, 60)]);
+
+    const page = await friendsOf('self');
+
+    expect(page.friends.map((friend) => [friend.username, friend.online])).toEqual([
+      ['Friend 2', true],
+      ['Friend 3', false],
+      ['Friend 1', false],
+      ['Friend 0', false],
+    ]);
+  });
 });

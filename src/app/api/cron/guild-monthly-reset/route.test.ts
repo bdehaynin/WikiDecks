@@ -16,7 +16,10 @@ vi.mock('server-only', () => ({}));
 vi.mock('@/lib/server/close-due', () => ({
   closeEverythingDue: vi.fn(async () => ({ settled: [], failures: [] })),
 }));
-vi.mock('@/lib/server/guild-weekly', () => ({ settleGuildWeek: vi.fn() }));
+vi.mock('@/lib/server/guild-weekly', () => ({
+  settleGuildWeek: vi.fn(),
+  lastWeekWinners: vi.fn(async () => []),
+}));
 
 const mockedReset = vi.mocked(settleGuildWeek);
 

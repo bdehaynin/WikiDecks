@@ -35,6 +35,7 @@ export function ProfileActions({
   userId,
   username,
   isBot = false,
+  invite = null,
   relationship,
   contact,
   onRelationshipChange,
@@ -44,6 +45,8 @@ export function ProfileActions({
   username: string;
   /** Run by the game: challenges to it are free. */
   isBot?: boolean;
+  /** The code of their own invite link, when the player came from it. */
+  invite?: string | null;
   relationship: ProfileRelationship;
   contact: ProfileContact | null;
   onRelationshipChange: (next: ProfileRelationship) => void;
@@ -55,6 +58,7 @@ export function ProfileActions({
   const [busy, setBusy] = useState(false);
   const [challenging, setChallenging] = useState(false);
   const [asking, setAsking] = useState(false);
+  const [inviteUsed, setInviteUsed] = useState(false);
   const [trading, setTrading] = useState(false);
 
   // Leaving while the battle is being made must not pull the player back.
@@ -69,9 +73,9 @@ export function ProfileActions({
   async function befriend() {
     setBusy(true);
     try {
-      const result = await sendFriendRequest(userId).catch((cause: unknown) => {
+      const result = await sendFriendRequest(userId, invite).catch((cause: unknown) => {
         // The first try may have arrived: asking again then says so.
-        if (answerLost(cause)) return sendFriendRequest(userId);
+        if (answerLost(cause)) return sendFriendRequest(userId, invite);
         throw cause;
       });
       if (result.status === 'ACCEPTED') {
@@ -91,6 +95,7 @@ export function ProfileActions({
       if (code === 'ALREADY_FRIENDS') onRelationshipChange('friends');
       notify(errorMessage(cause, 'Could not send the friend request.'), 'error');
     } finally {
+      setInviteUsed(true);
       setBusy(false);
     }
   }
@@ -114,6 +119,8 @@ export function ProfileActions({
   }
 
   const friends = relationship === 'friends';
+  // Arriving from a friend's invitation, becoming friends is what they came for.
+  const invited = Boolean(invite) && !inviteUsed && relationship !== 'friends';
   // The server's answer wins when there is one: a player run by the game
   // takes no messages, even from friends.
   const canChallenge = contact ? contact.challenge === true : friends;
@@ -142,7 +149,9 @@ export function ProfileActions({
           type="button"
           onClick={() => setAsking(true)}
           disabled={challenging}
-          className="btn-primary !px-3 !py-1.5 text-sm"
+          className={
+            invited ? 'btn-ghost !px-3 !py-1.5 text-sm' : 'btn-primary !px-3 !py-1.5 text-sm'
+          }
         >
           {challenging ? (
             <Loader2 className="h-4 w-4 animate-spin" aria-hidden />
@@ -161,7 +170,7 @@ export function ProfileActions({
           Message
         </Link>
       ) : null}
-      {friends ? null : relationship === 'pending_outgoing' ? (
+      {friends ? null : relationship === 'pending_outgoing' && !invited ? (
         <button type="button" disabled className="btn-ghost !px-3 !py-1.5 text-sm">
           <Check className="h-4 w-4" aria-hidden />
           Request sent
@@ -172,7 +181,9 @@ export function ProfileActions({
           onClick={() => void befriend()}
           disabled={busy}
           className={
-            canChallenge ? 'btn-ghost !px-3 !py-1.5 text-sm' : 'btn-primary !px-3 !py-1.5 text-sm'
+            canChallenge && !invited
+              ? 'btn-ghost !px-3 !py-1.5 text-sm'
+              : 'btn-primary !px-3 !py-1.5 text-sm'
           }
         >
           {busy ? (

@@ -1,7 +1,8 @@
 name: CI
 
 # Type-check, lint, format check and unit tests on every pull request to main and every
-# push to main. The tests mock the database, so the job needs no secrets.
+# push to main. Most tests mock the database; the ones that need a real one get an empty
+# PostgreSQL that lives as long as the job, so the job needs no secrets.
 
 on:
   pull_request:
@@ -22,6 +23,18 @@ jobs:
     name: Type-check, lint, format and test
     runs-on: ubuntu-24.04
     timeout-minutes: 20
+    services:
+      postgres:
+        # The version the live site runs on.
+        image: postgres:18
+        env:
+          POSTGRES_PASSWORD: throwaway
+          # One migration names the database it grants access to.
+          POSTGRES_DB: neondb
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready --health-interval 2s --health-timeout 5s --health-retries 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -53,3 +66,20 @@ jobs:
       - name: Unit tests
         if: ${{ !cancelled() && steps.generate.outcome == 'success' }}
         run: npx --no-install vitest run
+      # The coin ledger, auctions, trades, suspensions and sign-in codes, on tables built by
+      # the migrations themselves. Each file runs only when its own variable names a database.
+      - name: Apply every migration to an empty database
+        id: migrate
+        if: ${{ !cancelled() && steps.generate.outcome == 'success' }}
+        env:
+          DATABASE_URL: postgresql://postgres:throwaway@localhost:5432/neondb
+        run: npx --no-install prisma migrate deploy
+      - name: Tests on a real database
+        if: ${{ !cancelled() && steps.migrate.outcome == 'success' }}
+        env:
+          DATABASE_URL: postgresql://postgres:throwaway@localhost:5432/neondb
+        run: |
+          for name in $(grep -rhoE '[A-Z_]+_TEST_DATABASE_URL' src --include='*.integration.test.ts' | sort -u); do
+            export "$name=$DATABASE_URL"
+          done
+          npx --no-install vitest run .integration.test --no-file-parallelism

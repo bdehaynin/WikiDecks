@@ -16,6 +16,7 @@
 import { NextResponse } from 'next/server';
 
 import { getCurrentUserId } from '@/lib/auth/session';
+import { withChatCards } from '@/lib/server/chat-cards';
 import { getGuildMessages, postGuildMessage } from '@/lib/server/guilds';
 import { parseMessageInput } from '@/lib/guilds';
 import { readBody } from '@/lib/server/read-body';
@@ -54,7 +55,9 @@ export async function GET(request: Request) {
     if (!result) {
       return fail('Only guild members can read the chat.', 403);
     }
-    return NextResponse.json(result);
+    return NextResponse.json({
+      messages: await withChatCards(result.messages, new URL(request.url).host),
+    });
   } catch (error) {
     console.error('[guilds/messages] read failed:', error);
     return fail('Could not load messages.', 500);
@@ -95,7 +98,8 @@ export async function POST(request: Request) {
     if (result.kind === 'rate_limited') {
       return fail('You’re sending messages too fast. Wait a few seconds.', 429);
     }
-    return NextResponse.json({ message: result.message }, { status: 201 });
+    const [message] = await withChatCards([result.message], new URL(request.url).host);
+    return NextResponse.json({ message }, { status: 201 });
   } catch (error) {
     console.error('[guilds/messages] post failed:', error);
     return fail('Could not send the message.', 500);

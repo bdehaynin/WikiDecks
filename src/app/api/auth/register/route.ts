@@ -36,6 +36,7 @@ import { registerAttemptLimiter, registerLimiter } from '@/lib/server/shared-rat
 import { verifyTurnstileToken } from '@/lib/turnstile';
 import { hashPassword } from '@/lib/auth/password';
 import { sendVerificationEmail } from '@/lib/server/account-emails';
+import { afterResponse } from '@/lib/server/after-response';
 import { claimGuestPack } from '@/lib/server/guest-pack-claim';
 import { registerErrors } from '@/lib/register-input';
 import { DIRECT, validSource } from '@/lib/visit-source';
@@ -51,6 +52,8 @@ interface RegisterBody {
   turnstileToken?: unknown;
   /** Where the visit came from, as a label from `lib/visit-source.ts`. */
   source?: unknown;
+  /** True when the player ticked the free-pack reminder emails. */
+  packReminders?: unknown;
 }
 
 function fail(message: string, status: number, field?: string) {
@@ -144,6 +147,8 @@ export async function POST(request: Request) {
         // first refill period (mirrors the `freeBoosters` column default).
         freeBoosters: BOOSTER_CAP,
         signupSource: validSource(body.source) ?? DIRECT,
+        // Opt-in: off unless they ticked it themselves.
+        emailFreePack: body.packReminders === true,
       },
       select: { id: true, username: true, email: true, coins: true },
     });
@@ -151,23 +156,21 @@ export async function POST(request: Request) {
     // The pack they opened before signing up, if there was one. Never fails the signup.
     await claimGuestPack(user.id, guestPackTokenFromHeader(request.headers.get('cookie')));
 
-    // Confirmation email: a failure here never fails the signup; the player
-    // can send another link from Settings.
-    try {
-      await sendVerificationEmail(user, request.url);
-    } catch (error) {
-      console.error(
-        '[auth/register] verification email failed:',
-        error instanceof Error ? error.message : error,
-      );
-    }
+    // Confirmation email: the player does not wait for it, and a failure never
+    // fails the signup. They can send another link from Settings.
+    await afterResponse('auth/register/email', () => sendVerificationEmail(user, request.url));
 
     return NextResponse.json({ user }, { status: 201 });
   } catch (error) {
-    // Unique-constraint race: two requests for the same email passed the check
-    // above and one lost. Report it as a normal conflict rather than a 500.
+    // Unique-constraint race: two requests for the same email or name passed the
+    // check above and one lost. Say which one, as that check would have.
     if (error instanceof Error && error.message.includes('Unique constraint')) {
-      return fail('That email or username is already registered.', 409);
+      const same = await prisma.user
+        .findFirst({ where: { email }, select: { id: true } })
+        .catch(() => null);
+      return same
+        ? fail('An account with that email already exists.', 409, 'email')
+        : fail('That username is already taken.', 409, 'username');
     }
     throw error;
   }

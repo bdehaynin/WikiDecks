@@ -192,7 +192,7 @@ export function ThemedPacksPanel({
       onOpeningChange?.(false);
       const message =
         cause instanceof ApiError && cause.status === 402
-          ? `Not enough WikiCoins - a ${theme.name} pack costs ${formatWikicoins(theme.cost)}.`
+          ? `Not enough WikiCoins. A ${theme.name} pack costs ${formatWikicoins(theme.cost)}.`
           : cause instanceof ApiError && cause.status === 409
             ? errorMessage(cause, 'Not enough cards to fill that pack yet.')
             : errorMessage(cause, 'Could not open the themed pack.');
@@ -575,7 +575,7 @@ export function ThemeAlbum({
                   disabled={claiming !== null}
                   className="mt-0.5 rounded-full bg-amber-400 px-2.5 py-0.5 text-[11px] font-bold text-amber-950 hover:bg-amber-300 disabled:opacity-60"
                 >
-                  {claiming === step.cards ? 'Claiming...' : 'Claim'}
+                  {claiming === step.cards ? 'Claiming…' : 'Claim'}
                 </button>
               ) : (
                 <span className="mt-0.5 text-[11px] text-ink-muted">

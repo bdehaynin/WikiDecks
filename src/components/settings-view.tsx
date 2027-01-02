@@ -46,7 +46,7 @@ import {
   type AccountInfo,
 } from '@/lib/api-client';
 import { formatDate } from '@/lib/format';
-import { useSoundEnabled } from '@/lib/settings';
+import { useSoundEnabled, useStreamingMode } from '@/lib/settings';
 import { detachWebPushBeforeSignOut } from '@/lib/web-push';
 import {
   UsernameEditor,
@@ -61,6 +61,7 @@ import { EmailVerificationNotice } from '@/components/account/email-verification
 import { cn } from '@/lib/cn';
 import { DISCORD_URL } from '@/lib/community';
 
+import { CoinHistoryButton, CoinHistoryModal } from './coin-history';
 import { ConfirmDialog } from './confirm-dialog';
 import { usePlayer } from './player-provider';
 import { Switch } from './switch';
@@ -71,8 +72,9 @@ import { CoinBundleRows } from './store-offers';
 import { WikicoinIcon } from './wikicoin-icon';
 
 /** Loaded only for players with a PRO pack to open: it brings the whole pack opening with it. */
-const ProDailyPackPanel = dynamic(() =>
-  import('@/components/pro-daily-pack-panel').then((mod) => mod.ProDailyPackPanel),
+const ProDailyPackPanel = dynamic(
+  () => import('@/components/pro-daily-pack-panel').then((mod) => mod.ProDailyPackPanel),
+  { loading: () => null },
 );
 
 export function SettingsView() {
@@ -81,11 +83,13 @@ export function SettingsView() {
   const { coins, isPro, proPackCredits = 0, refresh } = usePlayer();
   const { notify } = useToast();
   const [soundOn, setSoundOn] = useSoundEnabled();
+  const [streaming] = useStreamingMode();
   const [soundSaving, setSoundSaving] = useState(false);
 
   const [account, setAccount] = useState<AccountInfo | null>(null);
   const [purchaseBanner, setPurchaseBanner] = useState('');
   const [pendingCheckout, setPendingCheckout] = useState<string | null>(null);
+  const [coinHistory, setCoinHistory] = useState(false);
 
   async function toggleSound() {
     if (soundSaving) return;
@@ -226,6 +230,7 @@ export function SettingsView() {
   // The account's own name: the session keeps an old one for minutes after a
   // rename on another device, and deleting asks for the exact name.
   const username = account?.username ?? session.user.username;
+  const email = account?.email ?? session.user.email;
 
   return (
     <div className="mx-auto max-w-3xl space-y-5">
@@ -252,7 +257,7 @@ export function SettingsView() {
           Account info
         </h2>
         <dl className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-          <ProfileTile label="Email" value={session.user.email} wide />
+          <ProfileTile label="Email" value={streaming ? 'Hidden' : email} wide />
           <ProfileTile
             label="Member since"
             value={
@@ -263,7 +268,11 @@ export function SettingsView() {
           />
           <ProfileTile label="Account" value={coins === null ? '-' : isPro ? 'PRO' : 'Free'} />
         </dl>
-        <EmailVerificationNotice verified={account?.emailVerified} />
+        <EmailVerificationNotice
+          verified={account?.emailVerified}
+          email={email}
+          onChanged={() => void getAccount().then(setAccount)}
+        />
         <UsernameEditor
           current={username}
           changedAt={account?.usernameChangedAt}
@@ -272,7 +281,7 @@ export function SettingsView() {
             void getAccount().then(setAccount);
           }}
         />
-        <ChangePassword email={session.user.email} />
+        <ChangePassword key={email} email={email} />
       </section>
 
       <section className="panel grid gap-3 p-5 sm:grid-cols-2 sm:p-6" aria-label="Session">
@@ -313,7 +322,7 @@ export function SettingsView() {
 
       <GroupHeading>PRO and WikiCoins</GroupHeading>
       {/* ------------------------------------------------------------ PRO hub */}
-      <section className="panel space-y-4 p-5 sm:p-6" aria-label="WikiDecks PRO">
+      <section className="panel space-y-4 p-5 sm:p-6" aria-label="Your PRO plan">
         {/* The card below carries the same title. */}
         {isPro || coins === null ? (
           <h2 className="flex items-center gap-2 font-semibold text-ink">
@@ -348,10 +357,14 @@ export function SettingsView() {
 
       {/* --------------------------------------------------------- Wikicoin store */}
       <section className="panel space-y-4 p-5 sm:p-6" aria-label="WikiCoin store">
-        <h2 className="flex items-center gap-2 font-semibold text-ink">
-          <WikicoinIcon />
-          WikiCoin store
-        </h2>
+        <div className="flex items-center justify-between gap-3">
+          <h2 className="flex items-center gap-2 font-semibold text-ink">
+            <WikicoinIcon />
+            WikiCoin store
+          </h2>
+          <CoinHistoryButton onClick={() => setCoinHistory(true)} />
+        </div>
+        {coinHistory && <CoinHistoryModal onClose={() => setCoinHistory(false)} />}
         <CurrencySelector />
         <CoinBundleRows
           bundles={COIN_BUNDLES}
@@ -400,6 +413,7 @@ function GroupHeading({ children }: { children: string }) {
 /** By email, like a forgotten one, so an account made with Google can add a password too. */
 function ChangePassword({ email }: { email: string }) {
   const { notify } = useToast();
+  const [streaming] = useStreamingMode();
   const [state, setState] = useState<'idle' | 'sending' | 'sent'>('idle');
   async function send() {
     setState('sending');
@@ -426,7 +440,9 @@ function ChangePassword({ email }: { email: string }) {
       </button>
       <p role="status" className="text-xs text-ink-muted">
         {state === 'sent' ? (
-          <span className="mt-2 block">We sent a link to {email}. It works for 1 hour.</span>
+          <span className="mt-2 block">
+            We sent a link to {streaming ? 'your email' : email}. It works for 1 hour.
+          </span>
         ) : null}
       </p>
     </div>

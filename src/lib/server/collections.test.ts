@@ -221,6 +221,7 @@ describe('collection set browsing', () => {
         def: 10,
         pageviews: 1000 - index,
         owned: index === 0,
+        atAuction: index < 2,
       })) as never,
     );
 
@@ -234,6 +235,12 @@ describe('collection set browsing', () => {
 
     expect(result.cards).toHaveLength(SET_CARD_PAGE_SIZE);
     expect(result.cards[0]?.owned).toBe(true);
+    // Only a card still missing is worth a trip to the auctions.
+    expect(result.cards.slice(0, 3).map((card) => card.atAuction)).toEqual([
+      undefined,
+      true,
+      undefined,
+    ]);
     expect(result.nextCursor).toBeTruthy();
     const query = String(mockedQueryRaw.mock.calls[0]?.[0]);
     expect(query).toContain('collection_set_members');

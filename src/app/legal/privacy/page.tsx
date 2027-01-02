@@ -51,6 +51,11 @@ export default function PrivacyPage() {
               keeping players safe).
             </>,
             <>
+              <strong>Feedback:</strong> what you write to us with Send feedback, with the page you
+              were on, your browser and the size of your screen (legitimate interest: fixing and
+              improving the game).
+            </>,
+            <>
               <strong>Public profile:</strong> your username, showcase and stats are visible to
               other players unless you make your profile private in Settings.
             </>,
@@ -120,8 +125,8 @@ export default function PrivacyPage() {
           on the cards you were the first player to pull. Write to{' '}
           <Mail address={SELLER.contactEmail} /> if you want it removed too. Stripe keeps its own
           record of your payments for as long as financial law requires. Single-use email links
-          expire within 48 hours and are deleted soon after. Reports are deleted one year after we
-          answer them; suspensions stay on record as long as the account exists.
+          expire within 48 hours and are deleted soon after. Reports and feedback are deleted one
+          year after we answer them; suspensions stay on record as long as the account exists.
         </p>
       </Section>
 

@@ -15,7 +15,7 @@ export const metadata: Metadata = {
 
 /**
  * Self showcase by default; `?userId=` opens another player's public
- * showcase, `?deleted=1` says the player deleted their account, and `?tab=` opens the Collection or Wishlist tab. Read server-side (no Suspense needed) and handed down.
+ * showcase (`&invite=` when that player sent the link), `?deleted=1` says the player deleted their account, and `?tab=` opens the Collection or Wishlist tab. Read server-side (no Suspense needed) and handed down.
  */
 export default async function ProfilePage({
   searchParams,
@@ -26,6 +26,8 @@ export default async function ProfilePage({
   const raw = params['userId'];
   const userId = (Array.isArray(raw) ? raw[0] : raw)?.trim() || null;
   const rawTab = params['tab'];
+  const rawInvite = params['invite'];
+  const invite = (Array.isArray(rawInvite) ? rawInvite[0] : rawInvite) || null;
   const initialTab = parseProfileTab(Array.isArray(rawTab) ? rawTab[0] : rawTab);
 
   return (
@@ -50,7 +52,7 @@ export default async function ProfilePage({
           {userId ? null : (
             <script dangerouslySetInnerHTML={{ __html: askWithFrameScript(MY_PROFILE_PATH) }} />
           )}
-          <ProfileView userId={userId} initialTab={initialTab} />
+          <ProfileView userId={userId} initialTab={initialTab} invite={invite} />
         </>
       )}
     </div>

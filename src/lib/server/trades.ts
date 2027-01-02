@@ -22,7 +22,7 @@ import { isSuspended } from '@/lib/moderation';
 import { inFoundOrder, searchWithin } from './scoped-search';
 import { retryOnConflict } from './transaction-errors';
 import { hasBattleLockedCopy, lockUserCardRows } from './battle-copy-lock';
-import { giftLimitReached } from './fair-play';
+import { giftLimitReached, TRADE_STAKES_SELECT } from './fair-play';
 import type { GiftRefusal } from '@/lib/fair-play';
 import type { Prisma } from '@/generated/prisma/client';
 import { computePower, RARITY_LABELS, RARITY_SLUGS, type RarityTier } from '@/lib/scoring';
@@ -259,7 +259,7 @@ async function createTradeInTx(
 
   // Said now rather than when the other player accepts, which checks it again.
   const slots = (ids: readonly string[], side: TradeSide) =>
-    ids.map((id) => ({ side, userCard: { card: byId.get(id)!.card } }));
+    ids.map((id) => ({ side, card: byId.get(id)!.card }));
   const refusal = await giftLimitReached(
     tx,
     {
@@ -267,7 +267,7 @@ async function createTradeInTx(
       receiverId: input.receiverId,
       senderCoins: input.senderCoins,
       receiverCoins: input.receiverCoins,
-      offeredCards: [
+      articles: [
         ...slots(input.senderCardIds, 'SENDER'),
         ...slots(input.receiverCardIds, 'RECEIVER'),
       ],
@@ -369,12 +369,8 @@ function toTradeView(row: TradeRow): TradeView {
     receiverCoins: row.receiverCoins,
     createdAt: row.createdAt.toISOString(),
     resolvedAt: row.resolvedAt?.toISOString() ?? null,
-    offeredCards: row.offeredCards.flatMap((slot) => {
-      // The copies are read just after the offers. One its owner discarded in between has taken
-      // its slot with it, so the list goes on without that card instead of failing whole.
-      const copy = slot.userCard as typeof slot.userCard | null;
-      if (!copy) return [];
-      const card = copy.card;
+    offeredCards: row.articles.map((slot) => {
+      const card = slot.card;
       const art = resolveCardImage({
         wikiTitle: card.wikiTitle,
         customImageUrl: card.customImageUrl,
@@ -397,7 +393,7 @@ function toTradeView(row: TradeRow): TradeView {
           power: computePower(card.atk, card.def, card.rarity),
           pageviews: card.pageviews,
           isSensitive: card.isSensitive,
-          variant: { isFullArt: false, isShiny: copy.isShiny },
+          variant: { isFullArt: false, isShiny: slot.isShiny },
         },
       };
     }),
@@ -407,30 +403,28 @@ function toTradeView(row: TradeRow): TradeView {
 const TRADE_INCLUDE = {
   sender: { select: { id: true, username: true } },
   receiver: { select: { id: true, username: true } },
-  offeredCards: {
-    include: {
-      userCard: {
+  articles: {
+    select: {
+      userCardId: true,
+      side: true,
+      isShiny: true,
+      card: {
         select: {
-          isShiny: true,
-          card: {
-            select: {
-              id: true,
-              wikiTitle: true,
-              displayTitle: true,
-              snippet: true,
-              imageUrl: true,
-              customImageUrl: true,
-              rarity: true,
-              atk: true,
-              def: true,
-              pageviews: true,
-              isSensitive: true,
-            },
-          },
+          id: true,
+          wikiTitle: true,
+          displayTitle: true,
+          snippet: true,
+          imageUrl: true,
+          customImageUrl: true,
+          rarity: true,
+          atk: true,
+          def: true,
+          pageviews: true,
+          isSensitive: true,
         },
       },
     },
-    orderBy: [{ side: 'asc' }, { id: 'asc' }],
+    orderBy: [{ side: 'asc' }, { userCardId: 'asc' }],
   },
 } satisfies Prisma.TradeInclude;
 
@@ -669,11 +663,11 @@ export async function respondTrade(
                   userId: true,
                   cardId: true,
                   isFavorite: true,
-                  card: { select: { id: true, rarity: true } },
                 },
               },
             },
           },
+          articles: TRADE_STAKES_SELECT.articles,
         },
       });
       if (!currentTrade) return { kind: 'not_found' } as const;
@@ -897,6 +891,8 @@ export interface PublicInventoryQuery {
   category?: string | null;
   /** Any `primaryCategory` containing this text, ignoring case. */
   categoryText?: string | null;
+  /** Leaves out the cards this player already has a copy of. */
+  missingFrom?: string | null;
   sort?: PublicInventorySort;
   limit?: number;
   offset?: number;
@@ -947,7 +943,7 @@ export async function getPublicInventory(
   const where = {
     userId,
     ...(tag ? { tags: { hasSome: await tagCasings(userId, [tag]) } } : {}),
-    ...(category || categoryText || rarity
+    ...(category || categoryText || rarity || query.missingFrom
       ? {
           card: {
             ...(category
@@ -956,6 +952,7 @@ export async function getPublicInventory(
                 ? { primaryCategory: { contains: categoryText, mode: 'insensitive' as const } }
                 : {}),
             ...(rarity ? { rarity } : {}),
+            ...(query.missingFrom ? { owners: { none: { userId: query.missingFrom } } } : {}),
           },
         }
       : {}),

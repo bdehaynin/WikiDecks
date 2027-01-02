@@ -13,12 +13,31 @@
  * No I/O beyond the clipboard - the builder is pure and unit-testable.
  */
 
-/** Direct link to a public profile, or null when inputs are unusable. */
-export function buildProfileShareUrl(origin: string, userId: string): string | null {
+/**
+ * Direct link to a public profile, or null when inputs are unusable. `invite`
+ * is the player's own code: whoever opens the link becomes a friend in one tap.
+ */
+export function buildProfileShareUrl(
+  origin: string,
+  userId: string,
+  invite: string | null = null,
+): string | null {
   const base = origin.trim().replace(/\/+$/, '');
   const id = userId.trim();
   if (!base || !id) return null;
-  return `${base}/profile?userId=${encodeURIComponent(id)}`;
+  const code = invite ? `&invite=${encodeURIComponent(invite)}` : '';
+  return `${base}/profile?userId=${encodeURIComponent(id)}${code}`;
+}
+
+/** The page of the player whose link was pasted, invitation code included, or null. */
+export function profilePathIn(text: string): string | null {
+  const pasted = new URLSearchParams(/\/profile\?(\S+)/.exec(text)?.[1]);
+  const userId = pasted.get('userId');
+  if (!userId) return null;
+  const params = new URLSearchParams({ userId });
+  const invite = pasted.get('invite');
+  if (invite) params.set('invite', invite);
+  return `/profile?${params}`;
 }
 
 /** Copy text, reporting success so the UI can toast honestly. */

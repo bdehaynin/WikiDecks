@@ -133,6 +133,26 @@ describe('SearchPalette', () => {
     );
   });
 
+  it('names the chosen suggestion to screen readers and keeps Tab inside', async () => {
+    const set = (category: string) =>
+      ({ category, owned: 1, total: 9 }) as Awaited<
+        ReturnType<typeof listCollectionSets>
+      >['sets'][number];
+    mockedSets.mockResolvedValue({ sets: [set('Roman history'), set('Roman roads')] });
+    openPalette();
+    const field = screen.getByRole('combobox');
+    expect(field.getAttribute('aria-controls')).toBeNull();
+    fireEvent.change(field, { target: { value: 'roman' } });
+    const chosen = () =>
+      document.getElementById(field.getAttribute('aria-activedescendant') ?? '')?.textContent;
+    await screen.findAllByRole('option');
+    expect(chosen()).toContain('Roman history');
+    fireEvent.keyDown(field, { key: 'ArrowDown' });
+    expect(chosen()).toContain('Roman roads');
+    // False: the move to the next stop was stopped.
+    expect(fireEvent.keyDown(field, { key: 'Tab' })).toBe(false);
+  });
+
   it('navigates to the profile on Enter over a person', async () => {
     mockedPlayers.mockResolvedValue({
       players: [

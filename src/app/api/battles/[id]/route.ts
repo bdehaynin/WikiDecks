@@ -1,6 +1,7 @@
 import { battleHttp, battleActionSchema } from '@/lib/server/wiki-battle-http';
 import { battleAction } from '@/lib/server/wiki-battles';
 import { battlePushText } from '@/lib/server/battle-push';
+import { afterResponse } from '@/lib/server/after-response';
 import { sendWebPush } from '@/lib/server/web-push';
 import { isBotUser, runBotTurns } from '@/lib/server/bots';
 import { readBody } from '@/lib/server/read-body';
@@ -45,7 +46,7 @@ export async function PATCH(request: Request, context: Context) {
       (input.action === 'submit_single_answer' && !view.pending) ||
       (input.action === 'submit_deck' && view.status === 'active')
     ) {
-      await sendWebPush(other.id, {
+      const message = {
         ...battlePushText({
           action: input.action,
           status: view.status,
@@ -54,7 +55,8 @@ export async function PATCH(request: Request, context: Context) {
         }),
         url: `/battle/${view.id}`,
         tag: `battle:${view.id}:${view.history.length}:${input.action}`,
-      });
+      };
+      await afterResponse('battle-push', () => sendWebPush(other.id, message));
     }
     return view;
   });

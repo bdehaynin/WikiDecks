@@ -1,5 +1,6 @@
 import { preload } from 'react-dom';
 
+import { inviteTitle } from '@/lib/auth-entry';
 import { APP_NAME } from '@/lib/brand';
 import { cardBackgroundUrl } from '@/lib/card-backgrounds';
 import { jsonLdScript, siteStructuredData } from '@/lib/card-seo';
@@ -21,9 +22,16 @@ import { Logo } from './logo';
  * Signed-out marketing page: card carousel, hero and feature rows on the
  * left, a sticky signup form on the right. Signed-in visitors never see it
  * (the middleware sends them to the pack stage). `address` is the query the
- * form is drawn for: empty on the ready-made page (`app/page.tsx`).
+ * form is drawn for: empty on the ready-made page (`app/page.tsx`). `inviter`: the player whose
+ * link brought the visitor here.
  */
-export async function LandingPage({ address = '' }: { address?: string }) {
+export async function LandingPage({
+  address = '',
+  inviter = null,
+}: {
+  address?: string;
+  inviter?: string | null;
+}) {
   const callbackUrl = new URLSearchParams(address).get('callbackUrl') ?? undefined;
   const { carousel, features } = await getLandingCards();
   // The first cards on a phone's screen: their backgrounds go ahead of the page's code.
@@ -48,7 +56,10 @@ export async function LandingPage({ address = '' }: { address?: string }) {
         </div>
         <div className="mx-auto max-w-5xl">
           <div className="mt-8 sm:mt-10">
-            <LandingHero callbackUrl={callbackUrl} />
+            <LandingHero
+              callbackUrl={callbackUrl}
+              invitation={inviteTitle(callbackUrl ?? null, inviter)}
+            />
           </div>
           <div className="mt-10 sm:mt-14">
             <LandingFeatures cards={features} />
@@ -83,7 +94,7 @@ export async function LandingPage({ address = '' }: { address?: string }) {
           <div className="mb-6 flex justify-center lg:hidden">
             <Logo size={36} />
           </div>
-          <LandingAuthPanel address={address} />
+          <LandingAuthPanel address={address} inviter={inviter} />
         </div>
       </aside>
     </main>

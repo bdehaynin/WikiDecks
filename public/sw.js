@@ -29,10 +29,15 @@ self.addEventListener('push', (event) => {
     return;
   }
   if (!message || typeof message.title !== 'string') return;
+  // A mark on the installed app's icon; the bell puts the exact number there once it opens.
+  if (self.navigator.setAppBadge) event.waitUntil(self.navigator.setAppBadge().catch(() => {}));
   event.waitUntil(
     self.registration.showNotification(message.title, {
       body: message.body,
       tag: message.tag,
+      // News with the tag of an older notice still on screen takes its place. Without
+      // this it does so in silence, and a friend's second message goes unnoticed.
+      renotify: Boolean(message.tag),
       icon: '/icons/icon-192.png?v=2',
       // Android's status bar keeps only the shape of this one.
       badge: '/icons/badge-96.png',

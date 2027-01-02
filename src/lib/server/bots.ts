@@ -53,6 +53,7 @@ import {
   WELL_KNOWN_TITLE_SKIP,
 } from '@/lib/bots';
 import { minNextBid } from '@/lib/auctions';
+import { pickBotDecks, type BotDeckCopy } from '@/lib/bot-deck';
 import { STARTER_GUILD_ID } from '@/lib/house';
 import { RARITY_TIERS, type RarityTier } from '@/lib/scoring';
 import type { BattleState } from '@/lib/wiki-battle';
@@ -787,13 +788,8 @@ async function listBotCardBatch(
  * even, so a good deck usually wins but a weak one still has a fair game.
  */
 export const BOT_DECK_STRENGTH = 0.9;
-/** Random trios tried when a bot looks for a deck near a target strength. */
-const BOT_DECK_TRIES = 60;
 
-interface BotCopy {
-  id: string;
-  cardId: string;
-  power: number;
+interface BotCopy extends BotDeckCopy {
   quizReady: boolean;
 }
 
@@ -808,13 +804,13 @@ function firstTrio(pool: BotCopy[], start = 0): BotCopy[] | null {
 
 /**
  * Up to three decks a bot can lock, best quiz material first. With a target
- * strength, the decks closest to it come first (see `BOT_DECK_STRENGTH`).
+ * strength, see `pickBotDecks`.
  * Every deck holds three different articles, as for players.
  */
 async function botDeckCandidates(botId: string, target?: number): Promise<string[][]> {
   const fielded = await botCopiesInBattle(botId);
   const copies = await prisma.userCard.findMany({
-    where: { userId: botId, inAuction: false },
+    where: { userId: botId, inAuction: false, card: { isSensitive: false } },
     select: {
       id: true,
       card: {
@@ -823,6 +819,7 @@ async function botDeckCandidates(botId: string, target?: number): Promise<string
           atk: true,
           def: true,
           rarity: true,
+          pageviews: true,
         },
       },
     },
@@ -840,28 +837,15 @@ async function botDeckCandidates(botId: string, target?: number): Promise<string
       id: copy.id,
       cardId: copy.card.id,
       power: copy.card.atk + copy.card.def,
+      pageviews: copy.card.pageviews,
       quizReady:
         (questionsOf.get(copy.card.id) ?? 0) >=
         tacticalQuestionsForRarity(copy.card.rarity as RarityTier),
     }))
     .sort(() => Math.random() - 0.5);
   const ready = free.filter((copy) => copy.quizReady);
-  const pool = ready.length >= 3 ? ready : free;
-  if (target && target > 0) {
-    const trios = new Map<string, { ids: string[]; gap: number }>();
-    for (let attempt = 0; attempt < BOT_DECK_TRIES; attempt += 1) {
-      const shuffled = [...pool].sort(() => Math.random() - 0.5);
-      const trio = firstTrio(shuffled);
-      if (!trio) break;
-      const ids = trio.map((copy) => copy.id).sort();
-      const power = trio.reduce((sum, copy) => sum + copy.power, 0);
-      trios.set(ids.join(','), { ids, gap: Math.abs(power - target) });
-    }
-    return [...trios.values()]
-      .sort((a, b) => a.gap - b.gap)
-      .slice(0, 3)
-      .map((trio) => trio.ids);
-  }
+  // Questions are written for a deck as it is locked: those in stock do not decide the cards.
+  if (target && target > 0) return pickBotDecks(free, target);
   const ordered = [...ready, ...free.filter((copy) => !copy.quizReady)];
   const decks: string[][] = [];
   const used = new Set<string>();

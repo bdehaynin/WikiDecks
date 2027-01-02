@@ -4,11 +4,12 @@ import { useCallback, useEffect, useState, useRef } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useSession } from 'next-auth/react';
-import { CircleHelp, Loader2, Search, Swords, Users, Zap } from 'lucide-react';
+import { CircleHelp, Loader2, Search, Swords, Trophy, Users, Zap } from 'lucide-react';
 import { keepAnswer, lastAnswer } from '@/lib/last-answer';
 import { formatClock, formatCount, nextUtcDay } from '@/lib/format';
 import { formatTimeLeft } from '@/lib/leaderboard-hints';
 import { serverNow } from '@/lib/server-clock';
+import { groupCodeTyped } from '@/lib/chat-card';
 import { BATTLES_PATH, battleRequest, type BattleHub } from '@/lib/wiki-battle-client';
 import { listFriends, type FriendView } from '@/lib/api-client';
 import { useVisiblePolling } from '@/lib/use-visible-polling';
@@ -37,6 +38,64 @@ const PARTY_STATUS: Record<string, string> = {
   finished: 'Finished',
   cancelled: 'Cancelled',
 };
+
+/** Who came first, in the history of group battles. */
+function groupWinner(result: NonNullable<BattleHub['parties'][number]['result']>) {
+  if (!result.winner) return 'Nobody scored';
+  if (result.winners > 1) return `${formatCount(result.winners, 'player')} tied for first`;
+  return result.rank === 1 ? 'You won' : `${result.winner} won`;
+}
+
+/** Group battles already played: who won and the player's own place, like the 1v1 history. */
+function PastGroups({ groups }: { groups: BattleHub['parties'] }) {
+  return (
+    <ul className="-mx-2 -mb-2 divide-y divide-surface-border">
+      {groups.map(({ code, status, players, createdAt, result }) => {
+        const won = Boolean(result?.winner) && result?.rank === 1;
+        return (
+          <li key={code}>
+            <Link
+              prefetch={false}
+              href={`/battle/group/${code}`}
+              className="flex flex-wrap items-center gap-3 rounded-lg px-2 py-3 transition-colors hover:bg-surface-sunken"
+            >
+              <span className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-surface-sunken text-ink-muted">
+                {won ? (
+                  <Trophy className="h-4 w-4 text-amber-600 dark:text-amber-300" aria-hidden />
+                ) : (
+                  <Users className="h-4 w-4" aria-hidden />
+                )}
+              </span>
+              <span className="min-w-0 flex-1 items-center gap-3 sm:flex">
+                <span className="block min-w-0 flex-1 truncate font-medium text-ink">
+                  {result ? groupWinner(result) : 'Group battle'}
+                  <span className="font-normal text-ink-secondary">
+                    {' '}
+                    · {formatCount(players, 'player')}
+                  </span>
+                </span>
+                <time className="text-xs text-ink-muted" dateTime={createdAt}>
+                  {new Date(createdAt).toLocaleDateString('en-US', { dateStyle: 'medium' })}
+                </time>
+              </span>
+              <span
+                className={`shrink-0 rounded-full px-3 py-1 text-xs ${won ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300' : 'bg-slate-500/15 text-ink-secondary'}`}
+              >
+                {status === 'cancelled' || !result
+                  ? PARTY_STATUS[status]
+                  : won
+                    ? 'Victory'
+                    : result.winner && result.rank
+                      ? `#${result.rank} of ${players}`
+                      : 'Finished'}
+              </span>
+            </Link>
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
 
 export function WikiBattleHub({ friend = '' }: { friend?: string }) {
   const { status, data: session } = useSession();
@@ -310,10 +369,10 @@ export function WikiBattleHub({ friend = '' }: { friend?: string }) {
               </Link>
             </div>
           ) : null}
-          {hub?.quickMatch ? (
+          {hub?.quickMatch && hub.challengeQuota.paidQuickMatches ? (
             <p className="mt-3 text-xs text-ink-muted">
-              Play as many quick matches as you like. The first {hub.challengeQuota.limit} each day
-              pay WikiCoins.
+              Play as many quick matches as you like. The first{' '}
+              {hub.challengeQuota.paidQuickMatches} each day pay WikiCoins.
             </p>
           ) : null}
           {hub && hub.challengeQuota.used > 0 ? (
@@ -360,8 +419,8 @@ export function WikiBattleHub({ friend = '' }: { friend?: string }) {
             ) : null}
             {pastGroups.length ? (
               <section className="panel p-5">
-                <h2 className="mb-3 text-lg font-semibold text-ink">Past group battles</h2>
-                {groupLinks(pastGroups)}
+                <h2 className="text-lg font-semibold text-ink">Past group battles</h2>
+                <PastGroups groups={pastGroups} />
               </section>
             ) : null}
             <RecentBattlesPanel selfId={session?.user?.id ?? null} />
@@ -369,7 +428,7 @@ export function WikiBattleHub({ friend = '' }: { friend?: string }) {
         ) : null}
         {modal === 'help' ? (
           <ModalShell title="How battles work" onClose={() => setModal(null)}>
-            <BattleRules />
+            <BattleRules quickMatch={quickMatchShown} />
           </ModalShell>
         ) : null}
         {modal === 'friends' ? (
@@ -470,9 +529,9 @@ export function WikiBattleHub({ friend = '' }: { friend?: string }) {
             >
               <input
                 aria-label="Group code"
-                maxLength={6}
+                // No maximum length: it would cut a pasted invitation before it is read.
                 value={code}
-                onChange={(e) => setCode(e.target.value.toUpperCase().replace(/[^A-Z2-9]/g, ''))}
+                onChange={(e) => setCode(groupCodeTyped(e.target.value))}
                 placeholder="ABC234"
                 className="min-w-0 flex-1 rounded-lg border border-surface-border bg-surface-sunken p-3 font-mono tracking-[0.3em] text-ink"
               />
