@@ -223,6 +223,8 @@ export interface PartyState {
   removed?: string[];
   /** The group its players made with "Play again", and who pressed it first. */
   next?: { code: string; by: string };
+  /** Player id to games won before this one, over all the games tied by "Play again". */
+  wins?: Record<string, number>;
   reveal: {
     correctOption: number;
     counts: number[];
@@ -729,11 +731,25 @@ export function partyHostAway(state: PartyState, now: number): boolean {
   );
 }
 
+/** Games won by each player once this one is over, over all the games tied by "Play again". */
+export function partyWins(
+  state: Pick<PartyState, 'phase' | 'players' | 'wins'>,
+): Record<string, number> {
+  const wins = { ...state.wins };
+  if (state.phase !== 'finished') return wins;
+  const top = Math.max(0, ...state.players.map((p) => p.score));
+  // A game nobody scored in has no winner; equal first places all won.
+  if (top > 0)
+    for (const { id, score } of state.players) if (score === top) wins[id] = (wins[id] ?? 0) + 1;
+  return wins;
+}
+
 export function publicParty(state: PartyState, viewerId: string) {
   const question = state.questions[state.index];
   const mine = state.players.find((p) => p.id === viewerId);
   const ranking = [...state.players].sort((a, b) => b.score - a.score || a.id.localeCompare(b.id));
   const marks = state.tallies?.[viewerId]?.marks ?? '';
+  const wins = state.wins ? partyWins(state) : {};
   return {
     phase: state.phase,
     index: state.index,
@@ -774,6 +790,10 @@ export function publicParty(state: PartyState, viewerId: string) {
           }))
         : [],
     highlights: state.phase === 'finished' ? partyHighlights(state) : [],
+    /** Games each player won since the group first played; empty in its first game. */
+    wins: Object.fromEntries(
+      state.players.flatMap((p) => (wins[p.id] ? [[p.id, wins[p.id]!] as const] : [])),
+    ),
     /** The host removed the player who looks. */
     removed: state.removed?.includes(viewerId) ?? false,
     myAnswer: state.answers[viewerId] ?? null,

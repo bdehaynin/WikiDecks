@@ -341,6 +341,7 @@ export function WikiBattleParty({ code }: { code: string }) {
                                 {p.card?.title ?? 'No card proposed'}
                               </p>
                             </div>
+                            <GamesWon count={view.wins?.[p.id]} />
                             {p.id === view.hostId ? (
                               <Crown
                                 className="h-4 w-4 text-amber-700 dark:text-amber-300"
@@ -546,6 +547,7 @@ export function WikiBattleParty({ code }: { code: string }) {
                         </span>
                       )}
                       <Reaction of={view.reactions?.[p.id]} />
+                      {finished ? <GamesWon count={view.wins?.[p.id]} /> : null}
                       {finished && me && p.id !== userId ? (
                         <AddFriendButton player={p} friends={friends} inList />
                       ) : null}
@@ -798,6 +800,22 @@ function Highlights({ of }: { of: PartyView['highlights'] }) {
 }
 
 /** What a player thinks of the answer, beside their name. */
+/** How many games a player won since the group first played, once it plays again. */
+function GamesWon({ count }: { count: number | undefined }) {
+  if (!count) return null;
+  const label = `${formatCount(count, 'game')} won`;
+  return (
+    <span
+      title={label}
+      className="inline-flex shrink-0 items-center gap-1 rounded-full bg-amber-500/15 px-2 py-0.5 text-xs font-semibold tabular-nums text-amber-800 dark:text-amber-200"
+    >
+      <Trophy className="h-3.5 w-3.5" aria-hidden />
+      <span aria-hidden>{count}</span>
+      <span className="sr-only">{label}</span>
+    </span>
+  );
+}
+
 function Reaction({ of }: { of: number | undefined }) {
   const reaction = of === undefined ? undefined : PARTY_REACTIONS[of];
   if (!reaction) return null;

@@ -102,6 +102,8 @@ export function BattleRecap({
 }
 
 function whoKnew(right: number, players: number, mine: boolean | null | undefined): string {
+  if (right === 0) return 'Nobody knew it';
+  if (right === players && players > 2) return 'Everyone knew it';
   if (!mine) return `${right} of ${players} knew it`;
   return right > 1 ? `You and ${formatCount(right - 1, 'other')} knew it` : 'Only you knew it';
 }

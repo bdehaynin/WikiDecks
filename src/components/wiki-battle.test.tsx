@@ -543,6 +543,16 @@ describe('battle player experience', () => {
     ]);
     expect(screen.getByText('1 of 3 knew it')).toBeTruthy();
   });
+  it('tells how many games each player won once the group plays again', async () => {
+    party.phase = 'finished';
+    party.wins = { a: 2 };
+    party.players.find((p) => p.id === 'b')!.score = 30;
+    party.questions[0]!.right = 0;
+    render(<WikiBattleParty code="ABC234" />);
+    expect(await screen.findByText('2 games won')).toBeTruthy();
+    expect(screen.getByText('1 game won').closest('li')!.textContent).toContain('Beta');
+    expect(screen.getByText('Nobody knew it')).toBeTruthy();
+  });
   it('shares your result without giving an answer away', async () => {
     const copy = vi.fn().mockResolvedValue(undefined);
     Object.defineProperty(navigator, 'clipboard', {

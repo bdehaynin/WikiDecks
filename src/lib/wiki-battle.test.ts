@@ -20,6 +20,7 @@ import {
   reactInParty,
   playerToMove,
   publicBattle,
+  partyWins,
   publicParty,
   resolveDefense,
   revealIfAllAnswered,
@@ -382,6 +383,25 @@ describe('reference group rules', () => {
     expect(publicParty(state, 'p0').question!.quiz.explanation).toBe(
       'The answer is a, because the article says so.',
     );
+  });
+});
+
+describe('games won over an evening', () => {
+  const played = (scores: number[], wins?: Record<string, number>): PartyState => {
+    const state = party();
+    state.players = scores.map((score, i) => ({ id: `p${i}`, username: `p${i}`, card, score }));
+    return { ...state, phase: 'finished', wins };
+  };
+
+  it('counts every first place, a shared one included, but not a game nobody scored in', () => {
+    expect(partyWins(played([30, 10, 30], { p0: 1, gone: 2 }))).toEqual({ p0: 2, p2: 1, gone: 2 });
+    expect(partyWins(played([0, 0], { p0: 1 }))).toEqual({ p0: 1 });
+    expect(partyWins({ ...played([30, 10], { p1: 1 }), phase: 'cancelled' })).toEqual({ p1: 1 });
+  });
+
+  it('shows them from the second game on, for the players who are there', () => {
+    expect(publicParty(played([30, 10]), 'p0').wins).toEqual({});
+    expect(publicParty(played([30, 10], { p1: 1, gone: 2 }), 'p0').wins).toEqual({ p0: 1, p1: 1 });
   });
 });
 

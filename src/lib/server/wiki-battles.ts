@@ -25,6 +25,7 @@ import {
   forgetArticles,
   publicBattle,
   publicCard,
+  partyWins,
   publicParty,
   answerInParty,
   reactInParty,
@@ -1516,6 +1517,7 @@ async function openParty(hostId: string, after?: string): Promise<{ code: string
       reveal: null,
       removed: previousState?.removed,
       length: previousState?.length,
+      wins: previousState && partyWins(previousState),
     };
     for (let i = 0; i < 8; i += 1) {
       const code = partyCode(random);

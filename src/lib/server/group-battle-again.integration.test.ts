@@ -105,6 +105,36 @@ describe.skipIf(!process.env.BATTLES_TEST_DATABASE_URL)('another game with the s
     ]);
   });
 
+  it('counts the games each player won, from one game to the next', async () => {
+    const won = async (room: string, id: string, scores: Record<string, number>) => {
+      const { state } = await game(room);
+      const over = state as unknown as PartyState;
+      over.phase = 'finished';
+      over.players = Object.entries(scores).map(([player, score]) => ({
+        id: player,
+        username: player,
+        card: null,
+        score,
+      }));
+      await prisma.wikiParty.update({
+        where: { code: room },
+        data: {
+          status: 'finished',
+          memberIds: Object.keys(scores),
+          state: over as unknown as Prisma.InputJsonValue,
+        },
+      });
+      return (await partyAction(room, id, { action: 'read' })).wins;
+    };
+    // One game alone keeps no count.
+    expect(await won(code, ann, { [ann]: 50, [bob]: 20 })).toEqual({});
+    const second = await playAgain(code, ann);
+    expect((await partyAction(second.code, ann, { action: 'read' })).wins).toEqual({ [ann]: 1 });
+    expect(await won(second.code, bob, { [ann]: 10, [bob]: 20 })).toEqual({ [ann]: 1, [bob]: 1 });
+    const third = await playAgain(second.code, bob);
+    expect(await won(third.code, bob, { [bob]: 20, [cat]: 20 })).toEqual({ [bob]: 2, [cat]: 1 });
+  });
+
   it('shows everyone the reactions to an answer, and keeps the ones sent at the same moment', async () => {
     await setStatus(code, 'reveal');
     const react = (id: string, reaction: number, index = 0) =>
