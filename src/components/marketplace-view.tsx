@@ -1382,6 +1382,7 @@ const LotFace = memo(function LotFace({
   return (
     <div className="relative">
       <WikiCard
+        interactive={false}
         size={cardContentSize(gridSize)}
         gridDensity={gridSize}
         card={toDisplayCardFromAuctionCard(auction.card)}
@@ -1633,6 +1634,7 @@ function MyListingsPanel({
           {pastSales.map((auction) => (
             <li key={auction.id} className={LISTING_TILE}>
               <WikiCard
+                interactive={false}
                 size={cardContentSize(gridSize)}
                 gridDensity={gridSize}
                 card={toDisplayCardFromAuctionCard(auction.card)}
@@ -1674,6 +1676,7 @@ function MyListingsPanel({
           {listings.map((auction) => (
             <li key={auction.id} className={LISTING_TILE}>
               <WikiCard
+                interactive={false}
                 size={cardContentSize(gridSize)}
                 gridDensity={gridSize}
                 card={toDisplayCardFromAuctionCard(auction.card)}
@@ -1749,6 +1752,7 @@ function LiveBidsSection({
           {bids.map((bid) => (
             <li key={bid.auctionId} className={LISTING_TILE}>
               <WikiCard
+                interactive={false}
                 card={myBidFace(bid)}
                 size={cardContentSize(gridSize)}
                 gridDensity={gridSize}
@@ -1835,6 +1839,7 @@ function WonBidsSection({
           {bids.map((bid) => (
             <li key={bid.auctionId} className={LISTING_TILE}>
               <WikiCard
+                interactive={false}
                 card={myBidFace(bid)}
                 size={cardContentSize(gridSize)}
                 gridDensity={gridSize}
@@ -1907,6 +1912,7 @@ function BidHistorySection({
           {bids.map((bid) => (
             <li key={bid.auctionId} className={LISTING_TILE}>
               <WikiCard
+                interactive={false}
                 card={myBidFace(bid)}
                 size={cardContentSize(gridSize)}
                 gridDensity={gridSize}
@@ -2385,6 +2391,7 @@ function AuctionPage({
       <div className="grid gap-5 md:grid-cols-[minmax(0,16rem)_minmax(0,1fr)] md:items-start">
         <div className="mx-auto w-full max-w-[12rem] md:max-w-[16rem]">
           <WikiCard
+            interactive={false}
             card={toDisplayCardFromAuctionCard(auction.card)}
             size="lg"
             action={null}

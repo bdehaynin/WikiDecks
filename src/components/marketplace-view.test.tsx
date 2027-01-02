@@ -592,6 +592,8 @@ describe('Auction tiles and auction page', () => {
     render(<MarketplaceView />);
     const tile = await screen.findByRole('button', { name: /albert einstein/i });
     expect(screen.getByText('Starting at')).toBeTruthy();
+    // Owner's choice: cards stay still under the mouse in the Auction House.
+    expect(tile.className).not.toContain('hover:-translate-y');
     expect(screen.getByText(/^by\b/i)).toBeTruthy();
     expect(screen.queryByRole('button', { name: /bid|buy|cancel/i })).toBeNull();
 
