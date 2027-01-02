@@ -40,7 +40,7 @@ export interface BattleHighlights {
  * reviews existed fall back to `correct` right answers then the misses,
  * which can only under-count a streak.
  */
-function answersOf(turn: HighlightTurn): boolean[] {
+export function answersOf(turn: HighlightTurn): boolean[] {
   if (turn.review && turn.review.length > 0) return turn.review.map((q) => q.correct);
   return Array.from({ length: turn.total }, (_, i) => i < turn.correct);
 }

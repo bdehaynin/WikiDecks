@@ -34,6 +34,7 @@ import { OwnedCardPicker } from '@/components/owned-card-picker';
 import { ConfirmDialog } from '@/components/confirm-dialog';
 import { PlayerPickerModal } from '@/components/player-picker-modal';
 import { GuildChatRow } from '@/components/guild-chat-row';
+import { ShareResultButton } from '@/components/share-result-button';
 import { useToast } from '@/components/toast-provider';
 import { UserAvatar } from '@/components/user-avatar';
 import { Reaction, Reactions } from '@/components/battle-reactions';
@@ -46,7 +47,7 @@ import { matchesBlockedWords } from '@/lib/content-preferences';
 import { useArtworkBlur, useBlockedWords } from '@/lib/settings';
 import { errorMessage, sendDirectMessage } from '@/lib/api-client';
 import { buildPartyLink } from '@/lib/chat-card';
-import { copyTextToClipboard, shareLink, touchShareSheet } from '@/lib/share';
+import { shareLink } from '@/lib/share';
 import { AddFriendButton } from '@/components/add-friend-button';
 import { useBefriend } from '@/components/use-befriend';
 import { moveWithArrows } from '@/components/keyboard-groups';
@@ -157,21 +158,6 @@ export function WikiBattleParty({ code }: { code: string }) {
     });
     if (outcome === 'copied') notify('Invite link copied.', 'success');
     if (outcome === 'failed') notify(`Group code: ${code}`);
-  }
-  /** The link opens the front page, where a friend finds a free pack: this game is over. */
-  async function shareResult({ ranking, recap }: PartyView) {
-    const text = partyShareText(
-      ranking,
-      userId,
-      recap.map((question) => question.knew),
-    );
-    const outcome = await shareLink(
-      { title: 'Group battle on WikiDecks', text, url: window.location.origin },
-      touchShareSheet(),
-      (url) => copyTextToClipboard(`${text}\n${url}`),
-    );
-    if (outcome === 'copied') notify('Result copied. Paste it to your friends.', 'success');
-    if (outcome === 'failed') notify('Could not share it from this browser.');
   }
   /** The invitation is a message: it rings their devices and waits in the conversation. */
   async function inviteFriend(friend: { id: string; username: string }) {
@@ -485,14 +471,15 @@ export function WikiBattleParty({ code }: { code: string }) {
                       {partyResult(view.ranking, userId)}
                     </p>
                     <p className="text-ink-muted">{formatCount(me.score, 'point')}</p>
-                    <button
-                      type="button"
-                      className="btn-ghost mt-3"
-                      onClick={() => void shareResult(view)}
-                    >
-                      <Share2 className="h-4 w-4" aria-hidden />
-                      Share my result
-                    </button>
+                    <ShareResultButton
+                      title="Group battle on WikiDecks"
+                      text={partyShareText(
+                        view.ranking,
+                        userId,
+                        view.recap.map((question) => question.knew),
+                      )}
+                      className="mt-3"
+                    />
                   </div>
                 ) : null}
                 <h2 className="flex items-center gap-2 text-xl font-semibold text-ink">

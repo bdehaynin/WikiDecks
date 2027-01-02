@@ -32,8 +32,10 @@ import { OwnedCardPicker } from '@/components/owned-card-picker';
 import { ModalShell } from '@/components/modal-shell';
 import { Reactions } from '@/components/battle-reactions';
 import { BattleRecap, FactExplanation } from '@/components/battle-fact';
+import { ShareResultButton } from '@/components/share-result-button';
 import { AddFriendButton } from '@/components/add-friend-button';
 import { useBefriend } from '@/components/use-befriend';
+import { battleShareText } from '@/lib/battle-share';
 import { BattleHighlightsPanel, RematchButton } from '@/components/battle-highlights';
 import { RatingChange, UnratedNote } from '@/components/battle-ladder';
 import { SavedDecks, type DeckCard } from '@/components/saved-decks';
@@ -284,6 +286,7 @@ export function WikiBattleMatch({ id }: { id: string }) {
     setSent({ turn: turnsPlayed, reaction });
     updateBattle(id, { action: 'react', turn: turnsPlayed, reaction }).catch(() => undefined);
   };
+  const shareText = view?.status === 'completed' ? battleShareText(view, userId) : null;
   const reactionRow =
     other && !other.isBot ? (
       <Reactions
@@ -647,6 +650,9 @@ export function WikiBattleMatch({ id }: { id: string }) {
                     <div className="flex flex-wrap items-center justify-center gap-3">
                       <RematchButton opponent={other} />
                       <AddFriendButton player={other} friends={friends} />
+                      {shareText ? (
+                        <ShareResultButton title="Battle on WikiDecks" text={shareText} />
+                      ) : null}
                       <Link className="btn-ghost" href="/battle">
                         New battle
                       </Link>
