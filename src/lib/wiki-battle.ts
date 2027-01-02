@@ -314,6 +314,16 @@ const QUIET_READ_MS = 30_000;
 /** Once it is over, only a reaction can still come. */
 const OVER_READ_MS = 5_000;
 
+/** Whether an open battle waits for this player: a deck to lock, an attack or a defense. */
+export function isYourMove(
+  view: Pick<BattleView, 'status' | 'players' | 'pending' | 'turnUserId'>,
+  userId: string,
+): boolean {
+  if (view.status === 'deck_selection')
+    return view.players.find((p) => p.id === userId)?.deckReady === false;
+  return view.status === 'active' && playerToMove(view) === userId;
+}
+
 /**
  * How often an open battle page asks for news. `recent`: something changed in the last two
  * minutes. A player run by the game replies within the player's own request, so on your move
@@ -327,12 +337,7 @@ export function battleReadMs(
   if (!recent) return QUIET_READ_MS;
   if (!view) return BATTLE_READ_MS;
   if (view.status === 'completed') return OVER_READ_MS;
-  const me = view.players.find((p) => p.id === userId);
-  const mine =
-    view.status === 'deck_selection'
-      ? me?.deckReady === false
-      : view.status === 'active' && playerToMove(view) === userId;
-  if (!mine) return BATTLE_READ_MS;
+  if (!isYourMove(view, userId)) return BATTLE_READ_MS;
   const againstBot = view.players.some((p) => p.id !== userId && p.isBot);
   return againstBot && !view.pending?.openedAt ? QUIET_READ_MS : OWN_MOVE_READ_MS;
 }

@@ -6,6 +6,7 @@ import {
   articleFactUrl,
   battleCoins,
   battleReadMs,
+  isYourMove,
   paidBattleCoins,
   DEFENSE_GRACE_MS,
   DEFENSE_QUESTION_MS,
@@ -123,6 +124,16 @@ describe('reactions in a 1v1 battle', () => {
     state.history.push({} as BattleState['history'][number]);
     state.history[0]!.card = card;
     expect(publicBattle(state).reactions).toEqual({});
+  });
+  it('knows whose move it is', () => {
+    const state = battle();
+    const [a, b] = state.players.map((player) => player.id) as [string, string];
+    state.turnUserId = a;
+    state.pending = null;
+    const view = { ...publicBattle(state), status: 'active' };
+    expect([isYourMove(view, a), isYourMove(view, b)]).toEqual([true, false]);
+    expect(isYourMove({ ...view, status: 'completed' }, a)).toBe(false);
+    expect(isYourMove({ ...view, status: 'pending' }, a)).toBe(false);
   });
   it('has nobody to send one to when the rival is run by the game', () => {
     const state = battle();

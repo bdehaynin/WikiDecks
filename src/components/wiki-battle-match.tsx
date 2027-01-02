@@ -15,6 +15,7 @@ import {
   DEFENSE_QUESTION_MS,
   LAST_ANSWER_MS,
   battleReadMs,
+  isYourMove,
   lastAnswerView,
   TIMED_OUT,
   WIKI_BATTLE_WIN_COINS,
@@ -45,6 +46,7 @@ import { BATTLE_FINISHED_EVENT } from '@/lib/pwa';
 import { trendingKey } from '@/lib/trending';
 import { useTrendingToday } from '@/components/trending-panel';
 import { useQuestionInView } from '@/components/use-question-in-view';
+import { useStartCall } from '@/components/use-start-call';
 import { useBattleSounds } from '@/components/use-battle-sounds';
 import {
   DeckPickerFooter,
@@ -62,6 +64,10 @@ import {
   turnResult,
   useRecentChange,
 } from '@/components/battle-turn';
+
+/** A battle out of sight still asks whose turn it is, this often and for this long. */
+const CALL_BACK_ASK_MS = 10_000;
+const CALL_BACK_LIMIT_MS = 5 * 60 * 1000;
 
 /** How long after its end a battle's page still looks for the rival's reaction. */
 const REACTIONS_AFTER_MS = 2 * 60 * 1000;
@@ -151,6 +157,14 @@ export function WikiBattleMatch({ id }: { id: string }) {
   useEffect(() => {
     setPollMs(nextPollMs);
   }, [nextPollMs]);
+  // A rival's answer can take a minute, spent in another tab.
+  const over = ['completed', 'cancelled'].includes(latest?.status ?? '');
+  const waiting =
+    latest !== null && !over && !isYourMove(latest, userId) && !latest.players.some((p) => p.isBot);
+  useStartCall(waiting, latest !== null && !waiting, load, CALL_BACK_LIMIT_MS, {
+    call: over ? 'Your battle is over!' : 'Your turn!',
+    askMs: CALL_BACK_ASK_MS,
+  });
   const defenseHeld = useDefenseHold(view, userId);
   useBattleSounds(view, userId);
   // The turn history grows above the result, which can end up off screen.
@@ -256,7 +270,6 @@ export function WikiBattleMatch({ id }: { id: string }) {
   const friends = useBefriend(view?.status === 'completed' && other !== undefined && !other.isBot);
   const mutate = (action: Parameters<typeof updateBattle>[1]) =>
     act(() => updateBattle(id, action));
-  const over = view?.status === 'completed';
   useEffect(() => {
     if (!over) return;
     const timer = setTimeout(() => setLive(false), REACTIONS_AFTER_MS);
