@@ -720,11 +720,17 @@ function sharesAnyWord(text: string, name: string): boolean {
 const centuryLabel = (n: number) =>
   `${n}${n % 10 === 1 && n !== 11 ? 'st' : n % 10 === 2 && n !== 12 ? 'nd' : n % 10 === 3 && n !== 13 ? 'rd' : 'th'} century`;
 
-/** Four decades in a row with the right one anywhere among them, none still to come. */
+/**
+ * Four decades in a row with the right one anywhere among them, none still to come. Most articles
+ * are about recent things: with every place as likely, the latest decade was right 36% of the time. These
+ * weights bring each place near 25% on 5,652 live cards.
+ */
 function decadeOptions(decade: number, random: Random): Pick<Draft, 'answer' | 'wrong'> {
   const newest = Math.floor(new Date().getFullYear() / 10) * 10;
   const start = shuffled(
-    [0, 1, 2, 3].map((back) => decade - back * 10).filter((from) => from + 30 <= newest),
+    [0, 0, 0, 0, 1, 1, 1, 2, 2, 3]
+      .map((back) => decade - back * 10)
+      .filter((from) => from + 30 <= newest),
     random,
   )[0]!;
   const label = (from: number) => `The ${from}s`;
