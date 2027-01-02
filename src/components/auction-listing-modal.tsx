@@ -40,6 +40,7 @@ const EMPTY_LISTED: ReadonlySet<string> = new Set();
 export function AuctionListingModal({
   listedCopyIds = EMPTY_LISTED,
   initialCard,
+  initialPrice,
   activeCount,
   maxActive,
   onClose,
@@ -48,6 +49,8 @@ export function AuctionListingModal({
 }: {
   listedCopyIds?: ReadonlySet<string>;
   initialCard?: DisplayCard;
+  /** The starting price of its last lot, when a card is listed again. */
+  initialPrice?: number;
   activeCount?: number;
   maxActive?: number;
   onClose: () => void;
@@ -57,7 +60,7 @@ export function AuctionListingModal({
   const [cards, setCards] = useState<CollectionCard[] | null>(null);
   const [isLoadingCards, setIsLoadingCards] = useState(true);
   const [selectedId, setSelectedId] = useState('');
-  const [startingBid, setStartingBid] = useState('10');
+  const [startingBid, setStartingBid] = useState(String(initialPrice ?? 10));
   const [durationHours, setDurationHours] = useState<number>(24);
   const [averageSale, setAverageSale] = useState<{ average: number; count: number } | null>(null);
   const [averageLoading, setAverageLoading] = useState(false);

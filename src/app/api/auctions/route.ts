@@ -88,6 +88,78 @@ const TILE_SELECT = {
   highestBidder: { select: { id: true, username: true } },
 } satisfies Prisma.AuctionSelect;
 
+/** Unsold lots offered for another try. */
+const UNSOLD_SHOWN = 12;
+
+/** The lots of these ids as their tiles show them, in the same order. */
+async function lotTiles(pageIds: string[], callerId: string | null) {
+  const [pageRows, bids, ownBids] = await Promise.all([
+    pageIds.length
+      ? prisma.auction.findMany({ where: { id: { in: pageIds } }, select: TILE_SELECT })
+      : [],
+    bidCounts(pageIds),
+    // Lots the caller has bid on, so a tile can say who leads only to players
+    // in the race; one indexed read for the page.
+    callerId && pageIds.length
+      ? prisma.bid.findMany({
+          where: { bidderId: callerId, auctionId: { in: pageIds } },
+          select: { auctionId: true },
+          distinct: ['auctionId'],
+        })
+      : [],
+  ]);
+  const byId = new Map(pageRows.map((row) => [row.id, row]));
+  const ordered = pageIds.flatMap((id) => byId.get(id) ?? []);
+  const bidOn = new Set(ownBids.map((bid) => bid.auctionId));
+
+  return ordered.map((row) => {
+    const card = row.card;
+    const art = resolveCardImage({
+      wikiTitle: card.wikiTitle,
+      customImageUrl: card.customImageUrl,
+      imageUrl: card.imageUrl,
+    });
+    return {
+      id: row.id,
+      status: row.status,
+      userCardId: row.userCardId,
+      startingBid: row.startingBid,
+      buyoutPrice: row.buyoutPrice,
+      currentBid: row.currentBid,
+      saleFee: row.saleFee,
+      highestBidderId: row.highestBidderId,
+      highestBidder: row.highestBidder,
+      expiresAt: row.expiresAt.toISOString(),
+      createdAt: row.createdAt.toISOString(),
+      updatedAt: row.updatedAt.toISOString(),
+      bidsCount: bids.get(row.id) ?? 0,
+      seller: row.seller,
+      isSeller: callerId !== null && callerId === row.sellerId,
+      isHighestBidder: callerId !== null && callerId === row.highestBidderId,
+      hasBid: bidOn.has(row.id),
+      // The caller's own automatic bid limit; a rival's is never sent.
+      myMaxBid: callerId !== null && row.proxyBidderId === callerId ? row.proxyCeiling : null,
+      card: {
+        id: card.id,
+        wikiTitle: card.wikiTitle,
+        displayTitle: card.displayTitle,
+        snippet: card.snippet,
+        extract: card.extract,
+        imageUrl: art.url,
+        rarity: card.rarity,
+        rarityLabel: RARITY_LABELS[card.rarity],
+        raritySlug: RARITY_SLUGS[card.rarity],
+        atk: card.atk,
+        def: card.def,
+        power: computePower(card.atk, card.def, card.rarity),
+        pageviews: card.pageviews,
+        isSensitive: card.isSensitive,
+        variant: { isFullArt: false, isShiny: row.userCard?.isShiny ?? false },
+      },
+    };
+  });
+}
+
 export async function GET(request: Request) {
   // Players run by the game do their round (daily coins and guild seats, and
   // every few minutes some listings and bids) after the response; a no-op
@@ -160,75 +232,28 @@ export async function GET(request: Request) {
           limit,
         });
 
-    const [pageRows, bids, ownBids, lotDue] = await Promise.all([
-      pageIds.length
-        ? prisma.auction.findMany({ where: { id: { in: pageIds } }, select: TILE_SELECT })
-        : [],
-      bidCounts(pageIds),
-      // Lots the caller has bid on, so a tile can say who leads only to players
-      // in the race; one indexed read for the page.
-      callerId && pageIds.length
-        ? prisma.bid.findMany({
-            where: { bidderId: callerId, auctionId: { in: pageIds } },
-            select: { auctionId: true },
-            distinct: ['auctionId'],
-          })
-        : [],
+    // Asked for with the open listings: lots nobody bid on, to list again.
+    const unsoldLots =
+      callerId && mine && searchParams.get('unsold') === '1'
+        ? lotPage({
+            sellerId: callerId,
+            unsold: true,
+            priceRange: { minPrice: null, maxPrice: null },
+            sort: 'recent',
+            offset: 0,
+            limit: UNSOLD_SHOWN,
+          }).then((found) => lotTiles(found.ids, callerId))
+        : undefined;
+    const [auctions, unsold, lotDue] = await Promise.all([
+      lotTiles(pageIds, callerId),
+      unsoldLots,
       due,
     ]);
-    const byId = new Map(pageRows.map((row) => [row.id, row]));
-    const ordered = pageIds.flatMap((id) => byId.get(id) ?? []);
-    const bidOn = new Set(ownBids.map((bid) => bid.auctionId));
-
     return NextResponse.json({
       hasMore,
       ...(lotDue ? { lotsDue: true } : {}),
-      auctions: ordered.map((row) => {
-        const card = row.card;
-        const art = resolveCardImage({
-          wikiTitle: card.wikiTitle,
-          customImageUrl: card.customImageUrl,
-          imageUrl: card.imageUrl,
-        });
-        return {
-          id: row.id,
-          status: row.status,
-          userCardId: row.userCardId,
-          startingBid: row.startingBid,
-          buyoutPrice: row.buyoutPrice,
-          currentBid: row.currentBid,
-          saleFee: row.saleFee,
-          highestBidderId: row.highestBidderId,
-          highestBidder: row.highestBidder,
-          expiresAt: row.expiresAt.toISOString(),
-          createdAt: row.createdAt.toISOString(),
-          updatedAt: row.updatedAt.toISOString(),
-          bidsCount: bids.get(row.id) ?? 0,
-          seller: row.seller,
-          isSeller: callerId !== null && callerId === row.sellerId,
-          isHighestBidder: callerId !== null && callerId === row.highestBidderId,
-          hasBid: bidOn.has(row.id),
-          // The caller's own automatic bid limit; a rival's is never sent.
-          myMaxBid: callerId !== null && row.proxyBidderId === callerId ? row.proxyCeiling : null,
-          card: {
-            id: card.id,
-            wikiTitle: card.wikiTitle,
-            displayTitle: card.displayTitle,
-            snippet: card.snippet,
-            extract: card.extract,
-            imageUrl: art.url,
-            rarity: card.rarity,
-            rarityLabel: RARITY_LABELS[card.rarity],
-            raritySlug: RARITY_SLUGS[card.rarity],
-            atk: card.atk,
-            def: card.def,
-            power: computePower(card.atk, card.def, card.rarity),
-            pageviews: card.pageviews,
-            isSensitive: card.isSensitive,
-            variant: { isFullArt: false, isShiny: row.userCard?.isShiny ?? false },
-          },
-        };
-      }),
+      ...(unsold ? { unsold } : {}),
+      auctions,
     });
   } catch (error) {
     console.error('[auctions] list failed:', error);

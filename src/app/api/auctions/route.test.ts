@@ -150,6 +150,27 @@ describe('GET /api/auctions', () => {
     });
   });
 
+  it("brings the lots nobody bid on along with the player's listings, when asked", async () => {
+    mockedUserId.mockResolvedValue('seller-1');
+    mockedPage.mockImplementation(async (page) => ({
+      ids: [page.unsold ? 'unsold' : 'open'],
+      hasMore: false,
+    }));
+    mockedFindMany.mockResolvedValue([
+      auctionRow({ id: 'open' }),
+      { ...auctionRow({ id: 'unsold' }), status: 'EXPIRED' },
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    ] as any);
+    const read = async (query: string) =>
+      (await GET(new Request(`http://localhost/api/auctions?${query}`))).json();
+    const both = await read('mine=1&unsold=1');
+    expect(both.auctions.map((lot: { id: string }) => lot.id)).toEqual(['open']);
+    expect(both.unsold.map((lot: { id: string }) => lot.id)).toEqual(['unsold']);
+    expect((await read('mine=1')).unsold).toBeUndefined();
+    // Never anybody else's.
+    expect((await read('unsold=1')).unsold).toBeUndefined();
+  });
+
   it('lists open lots in the order of the board, soonest to end first by default', async () => {
     mockedPage.mockResolvedValue({ ids: ['soon', 'late'], hasMore: true });
     mockedFindMany.mockResolvedValue([

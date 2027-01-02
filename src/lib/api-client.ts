@@ -1270,6 +1270,8 @@ export function getAverageSalePrice(
 export interface AuctionListQuery {
   mine?: boolean;
   pastSales?: boolean;
+  /** With `mine`: also bring the lots nobody bid on. */
+  unsold?: boolean;
   rarity?: RarityTier | null;
   sort?: AuctionSort | 'best';
   q?: string;
@@ -1284,6 +1286,8 @@ export interface AuctionBoard {
   hasMore?: boolean;
   /** Some lots are past their time and wait to be closed. */
   lotsDue?: boolean;
+  /** Your lots nobody bid on, that you can list again. */
+  unsold?: AuctionListing[];
 }
 
 /** Active auction listings with card previews. */
@@ -1298,6 +1302,7 @@ export function auctionsPath(query: AuctionListQuery): string {
   const params = new URLSearchParams();
   if (query.mine) params.set('mine', '1');
   if (query.pastSales) params.set('pastSales', '1');
+  if (query.unsold) params.set('unsold', '1');
   if (query.rarity) params.set('rarity', query.rarity);
   if (query.sort) params.set('sort', query.sort);
   if (query.q?.trim()) params.set('q', query.q.trim());

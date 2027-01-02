@@ -136,4 +136,52 @@ describe.skipIf(!process.env.LOTS_TEST_DATABASE_URL)('lot order with real Postgr
     });
     expect(open.ids).toEqual([id('cheap')]);
   });
+
+  it('offers the last unsold lot of each copy its seller still has', async () => {
+    const copy = async (name: string, userId: string, isFavorite = false) => {
+      await prisma.userCard.create({
+        data: { id: id(`copy-${name}`), userId, cardId: id('card-cheap'), isFavorite },
+      });
+    };
+    const other = id('other');
+    await prisma.user.create({
+      data: { id: other, username: other, email: `other-${tag}@example.invalid` },
+    });
+    await copy('kept', seller);
+    await copy('starred', seller, true);
+    await copy('gone', other);
+    await copy('again', seller);
+    const unsold = async (name: string, copyName: string, daysAgo: number, active = false) => {
+      const at = new Date(Date.now() - daysAgo * 86_400_000);
+      await prisma.auction.create({
+        data: {
+          id: id(name),
+          cardId: id('card-cheap'),
+          userCardId: id(`copy-${copyName}`),
+          sellerId: seller,
+          startingBid: 50,
+          status: active ? 'ACTIVE' : 'EXPIRED',
+          createdAt: at,
+          updatedAt: at,
+          expiresAt: new Date(at.getTime() + 60_000),
+        },
+      });
+    };
+    await unsold('first-try', 'kept', 9);
+    await unsold('second-try', 'kept', 2);
+    await unsold('star', 'starred', 1);
+    await unsold('sold-since', 'gone', 1);
+    await unsold('before', 'again', 3);
+    await unsold('running', 'again', 0, true);
+    await unsold('long-ago', 'kept', 40);
+    try {
+      expect(await read({ unsold: true })).toBe('second-try');
+    } finally {
+      await prisma.auction.deleteMany({
+        where: { userCardId: { startsWith: 'copy-', endsWith: tag } },
+      });
+      await prisma.userCard.deleteMany({ where: { id: { endsWith: tag } } });
+      await prisma.user.delete({ where: { id: other } });
+    }
+  });
 });

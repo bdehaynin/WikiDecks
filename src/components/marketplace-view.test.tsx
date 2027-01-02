@@ -774,4 +774,23 @@ describe('Auction tiles and auction page', () => {
     expect(await screen.findByText(text)).toBeTruthy();
     expect(screen.queryByRole('button', { name: /place bid|cancel listing/i })).toBeNull();
   });
+
+  it('lists an unsold card again at the price it had', async () => {
+    const lot = { ...auction, id: 'old', userCardId: 'copy-9', status: 'EXPIRED', isSeller: true };
+    mockedList.mockImplementation(
+      async (query) =>
+        ({
+          auctions: [],
+          unsold: query?.unsold ? [{ ...lot, startingBid: 75 }] : undefined,
+        }) as never,
+    );
+    render(<MarketplaceView />);
+    fireEvent.click(await screen.findByRole('tab', { name: /listings/i }));
+    fireEvent.click(await screen.findByRole('button', { name: 'List Albert Einstein again' }));
+    const price = (await screen.findByRole('spinbutton', {
+      name: /^starting price/i,
+    })) as HTMLInputElement;
+    expect(price.value).toBe('75');
+    expect(screen.queryByText('Choose another card')).toBeNull();
+  });
 });

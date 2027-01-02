@@ -107,7 +107,6 @@ import { useLotStream, type LotUpdate } from '@/lib/use-lot-stream';
 import { useSearchSort } from '@/lib/use-search-sort';
 import { AuctionListingModal } from './auction-listing-modal';
 import { OwnedCardPicker } from './owned-card-picker';
-import type { CollectionCard } from '@/lib/api-client';
 import { NeedCoinsLink } from './need-coins-link';
 import { EmptyState } from './empty-state';
 import { LoadError } from './load-error';
@@ -191,7 +190,15 @@ export function listedCopy(lot: Pick<AuctionListing, 'isSeller' | 'status' | 'us
 }
 
 /** What the bid form gives way to at the close: who got the card, and what is next. */
-function LotEnded({ auction, onBack }: { auction: AuctionListing; onBack: () => void }) {
+function LotEnded({
+  auction,
+  onBack,
+  onListAgain,
+}: {
+  auction: AuctionListing;
+  onBack: () => void;
+  onListAgain: (auction: AuctionListing) => void;
+}) {
   const settled = auction.status !== 'ACTIVE';
   const sold = auction.currentBid > 0 && !['CANCELLED', 'EXPIRED'].includes(auction.status);
   const won = sold && Boolean(auction.isHighestBidder);
@@ -246,6 +253,11 @@ function LotEnded({ auction, onBack }: { auction: AuctionListing; onBack: () => 
           <Link href="/collection" prefetch={false} className="btn-primary">
             See my collection
           </Link>
+        ) : null}
+        {auction.isSeller && auction.status === 'EXPIRED' && auction.userCardId ? (
+          <button type="button" onClick={() => onListAgain(auction)} className="btn-primary">
+            List again
+          </button>
         ) : null}
         <button type="button" onClick={onBack} className="btn-ghost">
           Back to the market
@@ -415,16 +427,17 @@ export function MarketplaceView({
   const askedWished = query?.get('show') === 'wished';
   const askedSales = query?.get('tab') === 'sales';
   const askedWon = query?.get('tab') === 'won';
+  const askedListings = query?.get('tab') === 'listings';
   useEffect(() => {
-    if (!askedSales && !askedWon) return;
+    if (!askedSales && !askedWon && !askedListings) return;
     if (askedWon) setTab('won');
     else {
       setTab('listings');
-      setListingView('sales');
+      setListingView(askedSales ? 'sales' : 'active');
     }
     setBidTarget(null);
     window.history.replaceState(window.history.state, '', '/auctions');
-  }, [askedSales, askedWon]);
+  }, [askedSales, askedWon, askedListings]);
   // From the wishlist: the lots of wished cards, whatever the board showed before.
   useEffect(() => {
     if (!askedWished) return;
@@ -483,12 +496,22 @@ export function MarketplaceView({
     return () => cancelAnimationFrame(frame);
   }, [lotOpen]);
   const [details, setDetails] = useState<AuctionListing | null>(null);
-  const [createCard, setCreateCard] = useState<CollectionCard | null>(null);
+  const [createCard, setCreateCard] = useState<DisplayCard | null>(null);
+  /** The price nobody paid, when a lot is listed again. */
+  const [lastPrice, setLastPrice] = useState<number>();
+  const listAgain = useCallback((lot: AuctionListing) => {
+    if (!lot.userCardId) return;
+    setCreateCard({ ...toDisplayCardFromAuctionCard(lot.card), userCardId: lot.userCardId });
+    setLastPrice(lot.startingBid);
+    setShowCreate(true);
+  }, []);
   const [showCreate, setShowCreate] = useState(false);
   const [tab, setTab] = useState<BoardTab>(kept?.tab ?? 'market');
   const [listingView, setListingView] = useState<'active' | 'sales'>(kept?.listingView ?? 'active');
 
   const [myListings, setMyListings] = useState<AuctionListing[]>([]);
+  /** Recent lots nobody bid on, whose card can go up again. */
+  const [unsold, setUnsold] = useState<AuctionListing[]>([]);
   /** Until a read works, the tab shows no count rather than a false 0. */
   const [listingsKnown, setListingsKnown] = useState(false);
   const [pastSales, setPastSales] = useState<AuctionListing[] | null>(null);
@@ -678,8 +701,9 @@ export function MarketplaceView({
       } catch {
         // Listing data remains useful when settlement or balance sync is unavailable.
       }
-      const board = await listAuctions({ mine: true, sort: 'ending', limit: 60 });
+      const board = await listAuctions({ mine: true, unsold: true, sort: 'ending', limit: 60 });
       setMyListings(board.auctions);
+      setUnsold(board.unsold ?? []);
       setListingsKnown(true);
     } catch (cause) {
       notify(errorMessage(cause, 'Could not load your listings.'));
@@ -976,6 +1000,7 @@ export function MarketplaceView({
       type="button"
       onClick={() => {
         setCreateCard(null);
+        setLastPrice(undefined);
         setShowCreate(true);
       }}
       aria-label="Sell a card"
@@ -996,6 +1021,7 @@ export function MarketplaceView({
           auction={bidTarget}
           balance={coins}
           onBack={() => setBidTarget(null)}
+          onListAgain={listAgain}
           onBid={(next) => {
             showLot(next);
             bidWhileOpen.current = true;
@@ -1209,6 +1235,8 @@ export function MarketplaceView({
               sellButton={sellButton}
               gridSize={gridSize}
               listings={myListings}
+              unsold={unsold}
+              onListAgain={listAgain}
               pastSales={pastSales ?? []}
               salesKnown={pastSales !== null}
               salesHasMore={salesHasMore}
@@ -1299,14 +1327,16 @@ export function MarketplaceView({
       ) : null}
       {showCreate && createCard ? (
         <AuctionListingModal
-          onChooseAnother={() => setCreateCard(null)}
+          onChooseAnother={lastPrice === undefined ? () => setCreateCard(null) : undefined}
           initialCard={createCard}
+          initialPrice={lastPrice}
           listedCopyIds={listedCopyIds}
           activeCount={myListings.length}
           maxActive={isPro ? TIER_LIMITS.PRO.maxActiveAuctions : TIER_LIMITS.FREE.maxActiveAuctions}
           onClose={() => setShowCreate(false)}
           onCreated={() => {
             setShowCreate(false);
+            setBidTarget(null);
             setIsLoading(true);
             void refresh();
             void refreshListings();
@@ -1506,6 +1536,7 @@ function AuctionMeta({ auction, now }: { auction: AuctionListing; now: number })
 function EndedMeta({
   sold,
   soldLabel = 'Sold for',
+  unsoldLabel = 'Not sold',
   amount,
   received,
   endedAt,
@@ -1513,6 +1544,7 @@ function EndedMeta({
 }: {
   sold: boolean;
   soldLabel?: string;
+  unsoldLabel?: string;
   amount: number;
   /** What the seller got of `amount`, on their own sales. */
   received?: number;
@@ -1524,7 +1556,7 @@ function EndedMeta({
       <div className="flex flex-wrap items-start justify-between gap-x-3 gap-y-1">
         <div className="min-w-0">
           <p className="whitespace-nowrap text-[11px] text-ink-muted">
-            {sold ? soldLabel : 'Not sold'}
+            {sold ? soldLabel : unsoldLabel}
           </p>
           <p
             className={cn(
@@ -1565,6 +1597,8 @@ function isSoldBid(bid: MyBid): boolean {
 function MyListingsPanel({
   gridSize,
   listings,
+  unsold,
+  onListAgain,
   pastSales,
   salesKnown,
   salesHasMore,
@@ -1580,6 +1614,8 @@ function MyListingsPanel({
 }: {
   gridSize: CardGridSize;
   listings: AuctionListing[];
+  unsold: AuctionListing[];
+  onListAgain: (auction: AuctionListing) => void;
   pastSales: AuctionListing[];
   salesKnown: boolean;
   salesHasMore: boolean;
@@ -1694,6 +1730,39 @@ function MyListingsPanel({
           title="No active listings"
         />
       )}
+      {!showingSales && unsold.length > 0 ? (
+        <section aria-labelledby="unsold-lots" className="space-y-3 pt-2">
+          <h2 id="unsold-lots" className="text-base font-semibold text-ink">
+            Did not sell
+          </h2>
+          <ul className={cardGridClassName(gridSize)}>
+            {unsold.map((auction) => (
+              <li key={auction.id} className={LISTING_TILE}>
+                <WikiCard
+                  size={cardContentSize(gridSize)}
+                  gridDensity={gridSize}
+                  card={toDisplayCardFromAuctionCard(auction.card)}
+                  onSelect={() => onOpenDetails(auction)}
+                />
+                <EndedMeta
+                  sold={false}
+                  unsoldLabel="Starting price"
+                  amount={auction.startingBid}
+                  endedAt={auction.expiresAt}
+                />
+                <button
+                  type="button"
+                  onClick={() => onListAgain(auction)}
+                  aria-label={`List ${auction.card.displayTitle} again`}
+                  className="btn-ghost min-h-9 w-full py-0 text-sm"
+                >
+                  List again
+                </button>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
     </div>
   );
 }
@@ -2031,6 +2100,7 @@ function AuctionPage({
   auction,
   balance,
   onBack,
+  onListAgain,
   onBid,
   onBalance,
   onCancel,
@@ -2039,6 +2109,7 @@ function AuctionPage({
   auction: AuctionListing;
   balance: number | null;
   onBack: () => void;
+  onListAgain: (auction: AuctionListing) => void;
   onBid: (next: AuctionListing) => void;
   onBalance: (coins: number) => void;
   onCancel: () => void;
@@ -2451,7 +2522,7 @@ function AuctionPage({
           </div>
 
           {isClosed ? (
-            <LotEnded auction={auction} onBack={onBack} />
+            <LotEnded auction={auction} onBack={onBack} onListAgain={onListAgain} />
           ) : auction.isSeller ? (
             <div className="panel space-y-3 p-4">
               {!hasBids ? (
@@ -2875,7 +2946,7 @@ function PriceHistoryBlock({
         <p role="alert" className="text-xs text-red-600 dark:text-red-300">
           {history.error}
         </p>
-        <button type="button" onClick={onRetry} className="btn-ghost mt-2 min-h-9 px-3 text-xs">
+        <button type="button" onClick={onRetry} className="btn-ghost min-h-9 px-3 text-xs">
           Retry price history
         </button>
       </div>

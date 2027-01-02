@@ -646,7 +646,7 @@ async function readFeed(userId: string, request: Request) {
       kind: 'unsold',
       title: `${lot.card.displayTitle} did not sell`,
       detail: 'Nobody bid on it. The card is back in your collection.',
-      href: '/collection',
+      href: '/auctions?tab=listings',
       createdAt: lot.updatedAt.toISOString(),
     });
   }

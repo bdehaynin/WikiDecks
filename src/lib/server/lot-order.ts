@@ -20,6 +20,8 @@ export interface LotPage {
   sellerId?: string | null;
   /** The seller's finished sales, the latest first, instead of open lots. */
   pastSales?: boolean;
+  /** The seller's lots of the last weeks that nobody bid on and that can be listed again. */
+  unsold?: boolean;
   rarity?: RarityTier | null;
   /** Only these cards: the answers to a search, best first. */
   cardIds?: readonly string[] | null;
@@ -37,6 +39,9 @@ export interface LotPage {
   limit: number;
 }
 
+/** How long an unsold lot stays offered for another try. */
+const UNSOLD_KEPT_MS = 30 * 24 * 60 * 60_000;
+
 /** The standing bid, or the starting price while nobody has bid. */
 const PRICE = Prisma.sql`CASE WHEN a."currentBid" > 0 THEN a."currentBid" ELSE a."startingBid" END`;
 
@@ -46,7 +51,7 @@ const NEXT_BID = Prisma.sql`CASE WHEN a."currentBid" > 0
   ELSE a."startingBid" END`;
 
 function orderSql(page: LotPage): Prisma.Sql {
-  if (page.pastSales) return Prisma.sql`a."updatedAt" DESC, a.id`;
+  if (page.pastSales || page.unsold) return Prisma.sql`a."updatedAt" DESC, a.id`;
   if (page.bestFirst && page.cardIds) {
     return Prisma.sql`array_position(${[...page.cardIds]}::text[], a."cardId"), a."expiresAt", a.id`;
   }
@@ -69,7 +74,23 @@ export async function lotPage(page: LotPage): Promise<{ ids: string[]; hasMore: 
   const where = [
     page.pastSales
       ? Prisma.sql`a.status IN ('SOLD', 'COMPLETED')`
-      : Prisma.sql`a.status = 'ACTIVE'`,
+      : page.unsold
+        ? Prisma.sql`a.status = 'EXPIRED'`
+        : Prisma.sql`a.status = 'ACTIVE'`,
+    ...(page.unsold
+      ? [
+          Prisma.sql`a."updatedAt" > ${new Date(Date.now() - UNSOLD_KEPT_MS)}`,
+          Prisma.sql`EXISTS (
+            SELECT 1 FROM user_cards u
+            WHERE u.id = a."userCardId" AND u."userId" = a."sellerId" AND NOT u."isFavorite"
+          )`,
+          // Its latest lot only, and none once the copy is back at auction.
+          Prisma.sql`NOT EXISTS (
+            SELECT 1 FROM auctions later
+            WHERE later."userCardId" = a."userCardId" AND later."createdAt" > a."createdAt"
+          )`,
+        ]
+      : []),
     // A lot past its time is waiting to be settled: nobody can bid on it.
     page.sellerId
       ? Prisma.sql`a."sellerId" = ${page.sellerId}`
