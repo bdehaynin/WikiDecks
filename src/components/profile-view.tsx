@@ -647,7 +647,7 @@ export function ProfileView({
       ) : null}
 
       {ownerId && profileTab === 'wishlist' ? (
-        <ProfileWishlistTab key={ownerId} userId={ownerId} isSelf={isSelf} />
+        <ProfileWishlistTab key={ownerId} userId={ownerId} isSelf={isSelf} tradeWith={tradeWith} />
       ) : null}
 
       {isSelf && customizing ? (

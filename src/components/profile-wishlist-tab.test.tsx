@@ -11,6 +11,12 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { ProfileWishlistTab } from './profile-wishlist-tab';
 
+vi.mock('./player-provider', () => ({ usePlayer: () => ({ refresh: vi.fn() }) }));
+vi.mock('./trade-proposal-modal', () => ({
+  TradeProposalModal: ({ fromWishlist }: { fromWishlist?: boolean }) => (
+    <p>{fromWishlist ? 'Trade from the wishlist' : 'Trade'}</p>
+  ),
+}));
 vi.mock('./toast-provider', () => ({ useToast: () => ({ notify: vi.fn() }) }));
 
 vi.mock('next/image', () => ({
@@ -174,7 +180,7 @@ describe('ProfileWishlistTab', () => {
       total: 1,
       ownedTotal: 1,
     });
-    fireEvent.click(screen.getByRole('button', { name: 'Cards you have: 1' }));
+    fireEvent.click(screen.getByRole('button', { name: 'You have 1' }));
     await act(async () => {});
     expect(mockedList).toHaveBeenLastCalledWith(
       'u-pal',
@@ -182,5 +188,20 @@ describe('ProfileWishlistTab', () => {
     );
     expect(screen.queryByText('Ada Lovelace')).toBeNull();
     expect(screen.getByText('Alan Turing')).toBeTruthy();
+  });
+
+  it('offers a friend the cards they wish for, and nothing to someone who is no friend', async () => {
+    mockedList.mockResolvedValue({
+      user: { id: 'u-pal', username: 'Pal' },
+      cards: [wantedCard('b', 'Alan Turing')],
+      total: 1,
+      ownedTotal: 1,
+    });
+    const { rerender } = render(<ProfileWishlistTab userId="u-pal" isSelf={false} />);
+    await act(async () => {});
+    expect(screen.queryByRole('button', { name: 'Offer a card' })).toBeNull();
+    rerender(<ProfileWishlistTab userId="u-pal" isSelf={false} tradeWith="Pal" />);
+    fireEvent.click(screen.getByRole('button', { name: 'Offer a card' }));
+    expect(screen.getByText('Trade from the wishlist')).toBeTruthy();
   });
 });

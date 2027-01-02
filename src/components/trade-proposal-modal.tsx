@@ -189,6 +189,7 @@ export function TradeProposalModal({
   onCreated,
   counter,
   wanted,
+  fromWishlist = false,
 }: {
   receiverId: string;
   receiverUsername: string;
@@ -198,6 +199,8 @@ export function TradeProposalModal({
   counter?: CounterPrefill;
   /** The partner's card this offer is for, picked before the window opened. */
   wanted?: PublicInventoryCard;
+  /** Open on the cards they wish for. */
+  fromWishlist?: boolean;
 }) {
   const { coins } = usePlayer();
   const [mine, setMine] = useState<Entry[] | null>(null);
@@ -216,7 +219,7 @@ export function TradeProposalModal({
   const [cardSize, setCardSize] = useCardGridSize();
   const [search, setSearch] = useState('');
   const [rarity, setRarity] = useState<RarityTier | null>(null);
-  const [filter, setFilter] = useState('');
+  const [filter, setFilter] = useState(fromWishlist ? 'wished' : '');
   const [listSort, setListSort] = useState<TradeSort>('date-added');
   const [mineTagOptions, setMineTagOptions] = useState<string[]>([]);
   const [theirTagOptions, setTheirTagOptions] = useState<string[]>([]);
@@ -243,6 +246,9 @@ export function TradeProposalModal({
   const shownSide = useRef(tab);
   shownSide.current = tab;
 
+  // Until both sides were read, a filter must not leave one out: the window waits for both.
+  const bothRead = useRef(false);
+
   useEffect(() => {
     let cancelled = false;
     listVersion.current += 1;
@@ -257,7 +263,8 @@ export function TradeProposalModal({
       missing ||
       duplicatesOnly ||
       wished;
-    const reads = (side: 'mine' | 'theirs') => !filtered || shownSide.current === side;
+    const reads = (side: 'mine' | 'theirs') =>
+      !filtered || !bothRead.current || shownSide.current === side;
 
     async function loadMine() {
       const collection = await getCollection({
@@ -320,6 +327,7 @@ export function TradeProposalModal({
       reads('mine') ? attempt(loadMine, () => setMine([])) : true,
       reads('theirs') ? attempt(loadTheirs, () => setTheirs([])) : true,
     ]).then((loaded) => {
+      if (!cancelled) bothRead.current = true;
       // A search that fails once must not leave its error over the next one's cards.
       if (!cancelled && loaded.every(Boolean))
         setFeedback((current) => (current === LOAD_FAILED ? null : current));

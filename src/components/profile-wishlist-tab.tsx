@@ -14,8 +14,9 @@
  */
 
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import Link from 'next/link';
-import { Heart, Loader2, X } from 'lucide-react';
+import { Heart, Loader2, Repeat, X } from 'lucide-react';
 
 import {
   errorMessage,
@@ -27,7 +28,11 @@ import {
 
 import { formatNumber } from '@/lib/format';
 
+import { sentOfferNotice } from '@/lib/trades';
+
+import { usePlayer } from './player-provider';
 import { useToast } from './toast-provider';
+import { TradeProposalModal } from './trade-proposal-modal';
 import { WikiCard } from './wiki-card';
 import { EmptyState } from './empty-state';
 import { LoadError } from './load-error';
@@ -36,8 +41,19 @@ import { RarityFilterChip } from './rarity-filters';
 
 const PAGE_SIZE = 60;
 
-export function ProfileWishlistTab({ userId, isSelf }: { userId: string; isSelf: boolean }) {
+export function ProfileWishlistTab({
+  userId,
+  isSelf,
+  tradeWith = null,
+}: {
+  userId: string;
+  isSelf: boolean;
+  /** The player's name when they are a friend: only friends trade. */
+  tradeWith?: string | null;
+}) {
   const { notify } = useToast();
+  const { refresh: refreshPlayer } = usePlayer();
+  const [trading, setTrading] = useState(false);
   const [cards, setCards] = useState<WishlistCardView[]>([]);
   const [username, setUsername] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(true);
@@ -158,9 +174,19 @@ export function ProfileWishlistTab({ userId, isSelf }: { userId: string; isSelf:
         {ownedTotal > 0 ? (
           <RarityFilterChip
             active={ownedOnly}
-            label={`Cards you have: ${formatNumber(ownedTotal)}`}
+            label={`You have ${formatNumber(ownedTotal)}`}
             onClick={() => setOwnedOnly((current) => !current)}
           />
+        ) : null}
+        {ownedTotal > 0 && tradeWith !== null ? (
+          <button
+            type="button"
+            onClick={() => setTrading(true)}
+            className="btn-ghost ml-auto !px-3 !py-1.5 text-sm"
+          >
+            <Repeat className="h-4 w-4" aria-hidden />
+            Offer a card
+          </button>
         ) : null}
       </div>
       <ul className={cardGridClassName('medium')}>
@@ -206,6 +232,26 @@ export function ProfileWishlistTab({ userId, isSelf }: { userId: string; isSelf:
           </button>
         </div>
       ) : null}
+      {trading && tradeWith !== null
+        ? createPortal(
+            <TradeProposalModal
+              receiverId={userId}
+              receiverUsername={tradeWith}
+              fromWishlist
+              onClose={() => setTrading(false)}
+              onCreated={(outcome) => {
+                setTrading(false);
+                const notice = sentOfferNotice(outcome, tradeWith);
+                notify(notice.message, notice.kind);
+                if (outcome === 'ACCEPTED') {
+                  void refreshPlayer();
+                  void load();
+                }
+              }}
+            />,
+            document.body,
+          )
+        : null}
     </div>
   );
 }
