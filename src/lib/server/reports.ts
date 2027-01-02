@@ -14,16 +14,12 @@ import type { Prisma } from '@/generated/prisma/client';
 import { prisma } from '@/lib/prisma';
 import type { ReportInput, ReportTarget } from '@/lib/moderation';
 import { neutralUsernames } from '@/lib/neutral-username';
-import { getAppUrl } from '@/lib/app-url';
 import { sameUsername } from '@/lib/username';
-import { brandedEmail } from '@/lib/email-document';
 import { randomBytes } from 'node:crypto';
 import { afterResponse } from './after-response';
-import { sendEmail } from './email';
-import { moderatorEmails } from './moderators';
+import { moderatorAlert } from './moderator-alert';
 import { SharedRateLimiter } from './shared-rate-limit';
 import { suspendedWhere } from './suspended-now';
-import { sendWebPush } from './web-push';
 
 export interface EvidenceLine {
   label: string;
@@ -35,8 +31,13 @@ const MESSAGES_IN_REPORT = 10;
 const NOTES_IN_REPORT = 5;
 
 export const reportLimiter = new SharedRateLimiter('report', 10, 30 * 60 * 1000);
-/** One alert an hour at most: ten reports on one evening are one trip to the page. */
-const alertLimiter = new SharedRateLimiter('report-alert', 1, 60 * 60 * 1000);
+const alertModerators = moderatorAlert('report-alert', {
+  heading: 'A player report is waiting',
+  body: 'Someone reported a player or a message on WikiDecks.',
+  cta: 'See the report',
+  path: '/admin/reports',
+  tag: 'player-report',
+});
 
 type Found = { reportedId: string; contextId: string | null; evidence: EvidenceLine[] };
 
@@ -173,42 +174,6 @@ export async function reportPlayer(reporterId: string, input: ReportInput): Prom
   });
   await afterResponse('reports/alert', alertModerators);
   return 'ok';
-}
-
-/** Says that something waits, never what: a phone screen and an inbox are not the place for it. */
-async function alertModerators(): Promise<void> {
-  const emails = moderatorEmails();
-  if (emails.length === 0) {
-    console.error('[reports] a report waits and MODERATOR_EMAILS names nobody');
-    return;
-  }
-  if (!(await alertLimiter.attempt('all')).allowed) return;
-  const moderators = await prisma.user.findMany({
-    where: { email: { in: emails }, emailVerifiedAt: { not: null } },
-    select: { id: true, email: true },
-  });
-  const link = `${getAppUrl()}/admin/reports`;
-  const heading = 'A player report is waiting';
-  const body = 'Someone reported a player or a message on WikiDecks.';
-  await Promise.allSettled(
-    moderators.flatMap(({ id, email }) => [
-      sendWebPush(id, { title: heading, body, url: '/admin/reports', tag: 'player-report' }),
-      sendEmail({
-        to: email,
-        subject: heading,
-        text: `${body}\n\n${link}`,
-        html: brandedEmail({
-          appUrl: getAppUrl(),
-          heading,
-          body,
-          cta: 'See the report',
-          link,
-          smallPrint:
-            "You're getting this because you're a WikiDecks moderator. We send one an hour at most.",
-        }),
-      }),
-    ]),
-  );
 }
 
 export async function dismissReport(reportId: string): Promise<boolean> {

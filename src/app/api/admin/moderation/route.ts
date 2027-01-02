@@ -1,11 +1,12 @@
 /**
  * app/api/admin/moderation/route.ts
  * ---------------------------------------------------------------------------
- * `POST` what a moderator decides on `/admin/reports`:
+ * `POST` what a moderator decides on `/admin/reports` and `/admin/feedback`:
  *
  * - `{ action: 'suspend', userId, length: 'day' | 'week' | 'lifted', reason }`
  * - `{ action: 'lift', userId }`
  * - `{ action: 'remove' | 'dismiss', reportId }`
+ * - `{ action: 'close_feedback', feedbackId }`
  *
  * Everyone who is not a moderator gets the 404 of a page that does not exist.
  */
@@ -13,6 +14,7 @@
 import { NextResponse } from 'next/server';
 
 import { isReportReason, SUSPENSION_LENGTHS, type SuspensionLength } from '@/lib/moderation';
+import { closeFeedback } from '@/lib/server/feedback';
 import { currentModerator } from '@/lib/server/moderators';
 import { readBody } from '@/lib/server/read-body';
 import { dismissReport, removeReported } from '@/lib/server/reports';
@@ -72,6 +74,10 @@ export async function POST(request: Request) {
       }
       case 'dismiss':
         return (await dismissReport(reportId)) ? done() : fail('This report is closed.', 409);
+      case 'close_feedback': {
+        const feedbackId = typeof body.feedbackId === 'string' ? body.feedbackId : '';
+        return (await closeFeedback(feedbackId)) ? done() : fail('This one is done already.', 409);
+      }
       default:
         return fail('Unknown action.', 400);
     }
