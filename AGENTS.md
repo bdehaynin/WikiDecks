@@ -445,3 +445,5 @@ One line each, newest last.
   server, because all pages share one query. Input that joins a query shared between players must match a strict pattern first.
 - 2027-01-02: Wikipedia lists an article's files alphabetically, so "the first file" was the first in the alphabet: a YouTuber on
   Minecraft, another Raphael on Mona Lisa. Order them by where the article's own text names them (`articleImagesInReadingOrder`).
+- 2027-01-02: `npm audit` listed nothing for a Next.js security release two weeks old. Compare `npm view next dist-tags.backport` with
+  `package.json` as well, and read the release's list of fixes.
