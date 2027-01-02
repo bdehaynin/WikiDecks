@@ -37,6 +37,7 @@ import { parseAuctionSort, parsePriceRange } from '@/lib/market';
 import { TIER_LIMITS } from '@/lib/pro';
 import { scheduleBotTick } from '@/lib/server/bots';
 import { bidCounts } from '@/lib/server/page-counts';
+import { friendIds } from '@/lib/server/friends-feed';
 import { lotPage } from '@/lib/server/lot-order';
 import { searchWithin } from '@/lib/server/scoped-search';
 import { readBody } from '@/lib/server/read-body';
@@ -227,6 +228,7 @@ export async function GET(request: Request) {
           ...(callerId && wallet ? { within: { playerId: callerId, coins: wallet.coins } } : {}),
           ...(callerId && !mine && sort === 'wished' ? { wishedBy: callerId } : {}),
           ...(callerId && !mine && sort === 'missing' ? { missingFor: callerId } : {}),
+          ...(callerId && !mine && sort === 'friends' ? { soldBy: await friendIds(callerId) } : {}),
           sort,
           offset,
           limit,

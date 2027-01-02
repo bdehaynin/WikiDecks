@@ -121,6 +121,9 @@ describe.skipIf(!process.env.LOTS_TEST_DATABASE_URL)('lot order with real Postgr
       expect(await read({ sort: 'wished', wishedBy: seller })).toBe('');
       expect(await read({ sort: 'missing', missingFor: player })).toBe('over cheap dear late');
       expect(await read({ sort: 'missing', missingFor: seller })).toBe('');
+      expect(await read({ sort: 'friends', soldBy: [seller] })).toBe('over bid cheap dear late');
+      expect(await read({ sort: 'friends', soldBy: [player] })).toBe('');
+      expect(await read({ sort: 'friends', soldBy: [] })).toBe('');
     } finally {
       await prisma.user.delete({ where: { id: player } });
     }

@@ -28,6 +28,7 @@ vi.mock('@/lib/server/scoped-search', async (original) => ({
   ...(await original<object>()),
   searchWithin: vi.fn(async (q: string | null) => (q ? ['c-2', 'c-1'] : null)),
 }));
+vi.mock('@/lib/server/friends-feed', () => ({ friendIds: async () => ['ada'] }));
 vi.mock('@/lib/server/lot-order', () => ({ lotPage: vi.fn() }));
 vi.mock('server-only', () => ({}));
 vi.mock('@/lib/server/email-notices', () => ({
@@ -228,6 +229,8 @@ describe('GET /api/auctions', () => {
     expect(mockedPage).toHaveBeenLastCalledWith(expect.objectContaining({ wishedBy: 'u-1' }));
     await GET(new Request('http://localhost/api/auctions?sort=missing'));
     expect(mockedPage).toHaveBeenLastCalledWith(expect.objectContaining({ missingFor: 'u-1' }));
+    await GET(new Request('http://localhost/api/auctions?sort=friends'));
+    expect(mockedPage).toHaveBeenLastCalledWith(expect.objectContaining({ soldBy: ['ada'] }));
   });
 
   it('ignores an unknown rarity instead of filtering everything out', async () => {

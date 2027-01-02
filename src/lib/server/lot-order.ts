@@ -34,6 +34,8 @@ export interface LotPage {
   wishedBy?: string;
   /** Only other players' lots, of cards this player has no copy of. */
   missingFor?: string;
+  /** Only the lots of these players. */
+  soldBy?: readonly string[];
   sort: AuctionSort;
   offset: number;
   limit: number;
@@ -126,6 +128,7 @@ export async function lotPage(page: LotPage): Promise<{ ids: string[]; hasMore: 
           )`,
         ]
       : []),
+    ...(page.soldBy ? [Prisma.sql`a."sellerId" = ANY(${[...page.soldBy]}::text[])`] : []),
     ...(minPrice === null ? [] : [Prisma.sql`${PRICE} >= ${minPrice}`]),
     ...(maxPrice === null ? [] : [Prisma.sql`${PRICE} <= ${maxPrice}`]),
   ];

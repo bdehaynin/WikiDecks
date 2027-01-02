@@ -15,12 +15,13 @@ export const AUCTION_SORTS = [
   'budget',
   'wished',
   'missing',
+  'friends',
 ] as const;
 
 /**
  * `budget` is the lots the player can bid on with the coins they have, dearest first.
  * `wished` and `missing` are the lots of cards on their wishlist, and of cards they have no
- * copy of, the soonest to end first.
+ * copy of, the soonest to end first. `friends` is what the player's friends are selling.
  */
 export type AuctionSort = (typeof AUCTION_SORTS)[number];
 
@@ -35,7 +36,9 @@ export function parseAuctionSort(value: unknown): AuctionSort {
   if (value === 'recent' || value === 'new') return 'recent';
   if (value === 'lowest' || value === 'price_asc') return 'lowest';
   if (value === 'highest' || value === 'price_desc') return 'highest';
-  if (value === 'budget' || value === 'wished' || value === 'missing') return value;
+  if (value === 'budget' || value === 'wished' || value === 'missing' || value === 'friends') {
+    return value;
+  }
   return 'ending';
 }
 

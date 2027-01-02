@@ -363,6 +363,7 @@ const NOTHING_LEFT: Partial<Record<BoardSort | 'best', string>> = {
   budget: 'Nothing within your budget',
   wished: 'Nothing from your wishlist',
   missing: 'You have every card on sale',
+  friends: 'Your friends are not selling anything',
 };
 type BoardTab = 'market' | 'listings' | 'bids' | 'won' | 'history';
 
@@ -1150,6 +1151,7 @@ export function MarketplaceView({
                       { value: 'budget', label: 'Within my budget', shortLabel: 'Budget' },
                       { value: 'wished', label: 'On my wishlist', shortLabel: 'Wishlist' },
                       { value: 'missing', label: 'Not in my collection', shortLabel: 'Missing' },
+                      { value: 'friends', label: 'Sold by friends', shortLabel: 'Friends' },
                     ]}
                   />
                 </div>
