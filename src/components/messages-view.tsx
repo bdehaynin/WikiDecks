@@ -27,6 +27,7 @@ import {
   MessageCircle,
   Send,
   SquarePen,
+  Swords,
 } from 'lucide-react';
 
 import {
@@ -593,6 +594,20 @@ function Conversation({
             </span>
           </Link>
         </h2>
+        {/* Friends only, like a trade. A phone keeps the room for the name, which leads to the same
+            button on the profile. */}
+        {canTrade ? (
+          <Link
+            prefetch={false}
+            href={`/battle?friend=${encodeURIComponent(username)}`}
+            aria-label={`Challenge ${username} to a battle`}
+            title="Challenge to a battle"
+            className="btn-ghost tap-area relative shrink-0 !px-2.5 !py-1 text-xs max-sm:hidden"
+          >
+            <Swords className="h-4 w-4" aria-hidden />
+            Battle
+          </Link>
+        ) : null}
         {canTrade ? (
           <button
             type="button"

@@ -181,6 +181,9 @@ describe('MessagesView', () => {
 
     vi.mocked(getThread).mockResolvedValue({ messages: [], canSend: true, canTrade: true });
     render(<MessagesView initialWith="ada" />);
+    expect(
+      (await screen.findByRole('link', { name: 'Challenge Ada to a battle' })).getAttribute('href'),
+    ).toBe('/battle?friend=Ada');
     fireEvent.click(await screen.findByRole('button', { name: 'Propose a trade to Ada' }));
     const offer = await screen.findByRole('button', { name: 'Send the offer to Ada' });
     // Outside the panel, whose blur would hold a fixed window inside it.
