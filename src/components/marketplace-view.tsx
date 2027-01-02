@@ -2387,6 +2387,7 @@ function AuctionPage({
           <WikiCard
             card={toDisplayCardFromAuctionCard(auction.card)}
             size="lg"
+            interactive={false}
             action={null}
             onSelect={() => setDetailsOpen(true)}
           />

@@ -636,7 +636,10 @@ describe('Auction tiles and auction page', () => {
     expect(screen.queryByRole('button', { name: /buy now/i })).toBeNull();
     expect(screen.queryByText(/escrow/i)).toBeNull();
 
-    fireEvent.click(screen.getByRole('button', { name: /view details for albert einstein/i }));
+    // Owner's choice: the card on the bid screen stays still under the mouse.
+    const card = screen.getByRole('button', { name: /view details for albert einstein/i });
+    expect(card.className).not.toContain('hover:-translate-y');
+    fireEvent.click(card);
     expect(await screen.findByRole('dialog', { name: 'Details: Albert Einstein' })).toBeTruthy();
   });
 
