@@ -285,6 +285,21 @@ const CREATORS = [
   'Steven Knight|Ricky Gervais|Russell T Davies|Steven Moffat|Charlie Brooker|Phoebe Waller-Bridge|Sharon Horgan|Armando Iannucci|Sally Wainwright|Richard Curtis|Rowan Atkinson|Graham Linehan|Mark Gatiss|Jed Mercurio|Julian Fellowes|Anthony Horowitz|Michaela Coel|Stephen Merchant|Simon Pegg|Chris Chibnall|David Croft|Jimmy Perry|Gerry Anderson|Terry Nation|Peter Kay|Matt Lucas',
 ].map(list);
 
+const TEAMS = [
+  'Atlanta Hawks|Boston Celtics|Brooklyn Nets|Charlotte Hornets|Chicago Bulls|Cleveland Cavaliers|Dallas Mavericks|Denver Nuggets|Detroit Pistons|Golden State Warriors|Houston Rockets|Indiana Pacers|Los Angeles Clippers|Los Angeles Lakers|Memphis Grizzlies|Miami Heat|Milwaukee Bucks|Minnesota Timberwolves|New Orleans Pelicans|New York Knicks|Oklahoma City Thunder|Orlando Magic|Philadelphia 76ers|Phoenix Suns|Portland Trail Blazers|Sacramento Kings|San Antonio Spurs|Toronto Raptors|Utah Jazz|Washington Wizards',
+  'Arizona Cardinals|Atlanta Falcons|Baltimore Ravens|Buffalo Bills|Carolina Panthers|Chicago Bears|Cincinnati Bengals|Cleveland Browns|Dallas Cowboys|Denver Broncos|Detroit Lions|Green Bay Packers|Houston Texans|Indianapolis Colts|Jacksonville Jaguars|Kansas City Chiefs|Las Vegas Raiders|Los Angeles Chargers|Los Angeles Rams|Miami Dolphins|Minnesota Vikings|New England Patriots|New Orleans Saints|New York Giants|New York Jets|Philadelphia Eagles|Pittsburgh Steelers|San Francisco 49ers|Seattle Seahawks|Tampa Bay Buccaneers|Tennessee Titans|Washington Commanders',
+  'Arizona Diamondbacks|Atlanta Braves|Baltimore Orioles|Boston Red Sox|Chicago Cubs|Chicago White Sox|Cincinnati Reds|Cleveland Guardians|Colorado Rockies|Detroit Tigers|Houston Astros|Kansas City Royals|Los Angeles Angels|Los Angeles Dodgers|Miami Marlins|Milwaukee Brewers|Minnesota Twins|New York Mets|New York Yankees|Philadelphia Phillies|Pittsburgh Pirates|San Diego Padres|San Francisco Giants|Seattle Mariners|St. Louis Cardinals|Tampa Bay Rays|Texas Rangers|Toronto Blue Jays|Washington Nationals',
+  'Boston Bruins|Buffalo Sabres|Calgary Flames|Carolina Hurricanes|Chicago Blackhawks|Colorado Avalanche|Dallas Stars|Detroit Red Wings|Edmonton Oilers|Florida Panthers|Los Angeles Kings|Minnesota Wild|Montreal Canadiens|Nashville Predators|New Jersey Devils|New York Islanders|New York Rangers|Ottawa Senators|Philadelphia Flyers|Pittsburgh Penguins|San Jose Sharks|Seattle Kraken|St. Louis Blues|Tampa Bay Lightning|Toronto Maple Leafs|Vancouver Canucks|Vegas Golden Knights|Washington Capitals',
+].map(list);
+
+const BANDS = [
+  'The Beatles|The Rolling Stones|Pink Floyd|Led Zeppelin|Queen|The Who|The Beach Boys|The Kinks|The Doors|Fleetwood Mac|Eagles|Creedence Clearwater Revival|Genesis|Deep Purple|Black Sabbath|The Velvet Underground|King Crimson|The Yardbirds|The Byrds|Jethro Tull|Lynyrd Skynyrd|Steely Dan|ABBA|Bee Gees|The Monkees|The Animals|The Hollies|Aerosmith|Kiss|ZZ Top|The Clash|Sex Pistols|Ramones|Blondie|Talking Heads',
+  "Metallica|Nirvana|Radiohead|AC/DC|Guns N' Roses|U2|Red Hot Chili Peppers|Green Day|Foo Fighters|Pearl Jam|Linkin Park|Oasis|Iron Maiden|Arctic Monkeys|Blink-182|The Cure|Depeche Mode|R.E.M.|Soundgarden|Weezer|The Smashing Pumpkins|Blur|My Chemical Romance|Korn|Slipknot|The Smiths|Megadeth|Van Halen|Bon Jovi|Def Leppard|Mötley Crüe|Judas Priest|Rage Against the Machine|System of a Down|Alice in Chains|Nine Inch Nails|Coldplay|The Killers|Fall Out Boy|Paramore|Pixies|Sonic Youth|The Police|The Cranberries|Motörhead|Slayer|Pantera|Duran Duran",
+  "Spice Girls|Destiny's Child|NSYNC|Backstreet Boys|One Direction|Take That|Girls Aloud|Fifth Harmony|Little Mix|Westlife|Boyzone|The Pussycat Dolls|TLC|New Kids on the Block|Jonas Brothers|Sugababes|Boyz II Men|New Edition|The Supremes|The Jackson 5",
+  'Wu-Tang Clan|N.W.A|Outkast|Public Enemy|Beastie Boys|A Tribe Called Quest|Run-DMC|Cypress Hill|De La Soul|Fugees|Migos|Salt-N-Pepa|D12|Bone Thugs-n-Harmony|Odd Future|ASAP Mob|The Black Eyed Peas|The Roots',
+  "BTS|Blackpink|Twice|Stray Kids|Seventeen|Exo|NewJeans|Aespa|Itzy|Red Velvet|Ive|Le Sserafim|Enhypen|BigBang|Girls' Generation|Ateez|Illit|Shinee|Super Junior|2NE1|Mamamoo|Wanna One",
+].map(list);
+
 /**
  * Facts that Wikipedia states in a category name ("Films directed by Christopher Nolan"). The
  * bracketed part of `category` is the answer; `wrong` is the same kind of thing, famous enough
@@ -306,6 +321,24 @@ export interface CategoryFact {
 }
 
 export const CATEGORY_FACTS: readonly CategoryFact[] = [
+  {
+    kind: 'team',
+    many: true,
+    category: /^(.+) players$/,
+    about: 'person',
+    prompt: 'Which of these teams has {name} played for?',
+    wrong: TEAMS.flat(),
+    groups: TEAMS,
+  },
+  {
+    kind: 'band',
+    many: true,
+    category: /^(.+) members$/,
+    about: 'person',
+    prompt: 'Which of these groups was {name} a member of?',
+    wrong: BANDS.flat(),
+    groups: BANDS,
+  },
   {
     kind: 'painter',
     named: true,

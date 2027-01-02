@@ -1071,3 +1071,41 @@ describe('who made it', () => {
     expect(ask('Auld Lang Syne', carol, ['The Beach Boys songs'], 'artist')).toBeUndefined();
   });
 });
+
+describe('where someone played', () => {
+  const player = (categories: string[]) => ({
+    title: 'Sam Example',
+    snippet: 'Sam Example is an American basketball player.',
+    categories: ['American basketball players', ...categories],
+  });
+  const teams = (article: ReturnType<typeof player>, seed: number) =>
+    articleQuestions(article, seeded(seed), 5).find((q) => q.id === 'article-team');
+
+  it('asks for a team, beside others of the same league', () => {
+    const asked = teams(player(['Chicago Bulls players', 'Living people']), 3)!;
+    expect(asked.options[asked.answerIndex]).toBe('Chicago Bulls');
+    expect(asked.options.join()).not.toMatch(/Yankees|Cowboys|Rangers/);
+  });
+
+  it('never offers a team that a shortened list may have left out', () => {
+    const filler = Array.from(
+      { length: 16 },
+      (_, i) => `Basketball fact ${String.fromCharCode(65 + i)}`,
+    );
+    const cut = player([
+      ...filler,
+      'Chicago Bulls players',
+      'Dallas Mavericks players',
+      'Living people',
+    ]);
+    expect(cut.categories).toHaveLength(20);
+    for (let seed = 1; seed <= 30; seed += 1) {
+      const asked = teams(cut, seed);
+      expect(asked).toBeDefined();
+      // After "Living people" in the alphabet, nobody knows.
+      expect(asked!.options.every((team) => team < 'Living people')).toBe(true);
+    }
+    // In no order at all, nothing can be ruled out.
+    expect(teams({ ...cut, categories: [...cut.categories].reverse() }, 1)).toBeUndefined();
+  });
+});

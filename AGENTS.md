@@ -425,6 +425,8 @@ One line each, newest last.
   next ones, and the tests only printed a warning. `vitest.setup.ts` fails on it now. After combining PRs, play the screens both touch.
 - 2027-01-02: a card's usual price follows from its id (`botCardValue`, 60% to 150% of its rarity's), so a test with a random
   id failed 1 run in 35. In a test about prices or gift limits, pick an id whose price is known.
+- 2027-01-02: cards keep only the first 20 categories, in alphabetical order, so "not in the list" does not mean "not true". Before
+  offering something as a wrong answer or leaving a card out for it, ask `surelyWithout()` (`article-questions.ts`).
 - 2027-01-02: 230 cards of the Superheroes pack were players of the Los Angeles Avengers and episodes of a British spy series: the
   check had read only its rarest cards. For a theme rule, list the categories it matches (`category_set_stats`) and read their names.
 - 2027-01-02: Trade up read the whole collection again after every trade: 20 MB at 20,000 cards, and every test account was

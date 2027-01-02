@@ -1111,12 +1111,24 @@ function fill(prompt: string, facts: Facts): string {
   return (facts.plural ? plural : text).replace('{name}', facts.name);
 }
 
+const lastWord = (text: string) => text.split(' ').at(-1)!;
+
 /** Whether the article names the school by its short name ("Oxford", "Berkeley"). */
 function namesSchool(facts: Facts, school: string): boolean {
   const names = school
     .replace(/\b(?:University|College|of|at|New York|New|the)\b/g, ' ')
     .match(/[A-Z]\w{3,}/g);
   return (names ?? []).some((name) => mentions(facts.everything, name));
+}
+
+/**
+ * Whether the article surely has no such category. Wikipedia gives them in alphabetical order, so
+ * of a list cut short only what comes after its last name is unknown.
+ */
+function surelyWithout(facts: Facts, category: string): boolean {
+  const kept = facts.article.categories ?? [];
+  if (kept.length < MOST_CATEGORIES) return true;
+  return category < kept.at(-1)! && kept.every((name, i) => i === 0 || kept[i - 1]! <= name);
 }
 
 /** "Films directed by Christopher Nolan": who directed it, against other famous directors. */
@@ -1128,7 +1140,6 @@ function categoryQuestion(facts: Facts): Draft | null {
   );
   for (const fact of shuffled(CATEGORY_FACTS, facts.random)) {
     if ((fact.about === 'person') !== facts.isPerson) continue;
-    if (fact.many && !knowsAll(facts)) continue;
     const answers = (facts.article.categories ?? []).flatMap((category) => {
       const match = fact.category.exec(category);
       const answer = match && withoutBrackets(match.slice(1).find(Boolean) ?? '');
@@ -1143,12 +1154,22 @@ function categoryQuestion(facts: Facts): Draft | null {
       : shuffled(known, facts.random)[0];
     if (!answer || sharesWord(facts.article.title, answer)) continue;
     const bank = fact.groups?.find((group) => group.includes(answer)) ?? fact.wrong;
+    // "Chicago Bulls players": what the category would be called for another answer.
+    const listed = (facts.article.categories ?? []).find(
+      (category) => category.startsWith(answer) && fact.category.test(category),
+    );
+    if (fact.many && !listed && !knowsAll(facts)) continue;
+    const mayBeTrue = (other: string) =>
+      fact.many && listed && !surelyWithout(facts, listed.replace(answer, other));
     const wrong = shuffled(bank, facts.random)
       .filter((other) => other !== answer && !mentions(facts.everything, other))
+      .filter((other) => !mayBeTrue(other))
       // Every school shares "University"; elsewhere a shared word gives two right-looking names.
       .filter((other) => fact.kind === 'study' || !sharesWord(other, answer))
       // "Balliol College, Oxford" and "Harvard Law School" are Oxford and Harvard too.
       .filter((other) => fact.kind !== 'study' || !namesSchool(facts, other))
+      // A St. Louis Rams player has played for the Rams, wherever they are now.
+      .filter((other) => fact.kind !== 'team' || !mentions(facts.everything, lastWord(other)))
       .slice(0, 3);
     if (wrong.length < 3) continue;
     return {
