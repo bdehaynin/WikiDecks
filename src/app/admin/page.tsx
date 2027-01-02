@@ -7,9 +7,15 @@ import { AdminHeader } from '@/components/admin/admin-header';
 import { TrackedLinkMaker } from '@/components/admin/tracked-link-maker';
 import { SECTION_TABS, sectionTab } from '@/components/section-tabs';
 import { formatNumber } from '@/lib/format';
+import { timeAgo } from '@/lib/friends-feed';
 import { currentModerator, moderatorEmails } from '@/lib/server/moderators';
 import { ownerWaiting } from '@/lib/server/reports';
-import { visitStats, type SourceNumbers } from '@/lib/server/visits';
+import {
+  newestPlayers,
+  visitStats,
+  type NewestPlayer,
+  type SourceNumbers,
+} from '@/lib/server/visits';
 import { siteOrigin } from '@/lib/site';
 import { sourceHint, sourceName } from '@/lib/visit-source';
 
@@ -133,6 +139,23 @@ function Source({ source, as: Name = 'span' }: { source: string; as?: 'span' | '
   );
 }
 
+/** "12 packs, 1 battle, 2 friends": only what the player has done. */
+function soFar(player: NewestPlayer): string {
+  const done = (
+    [
+      [player.packs, 'pack'],
+      [player.battles, 'battle'],
+      [player.trades, 'trade'],
+      [player.bids, 'bid'],
+      [player.lots, 'card put up for auction', 'cards put up for auction'],
+      [player.friends, 'friend'],
+    ] as const
+  )
+    .filter(([count]) => count > 0)
+    .map(([count, one, many = `${one}s`]) => `${formatNumber(count)} ${count === 1 ? one : many}`);
+  return done.join(', ') || 'Nothing yet';
+}
+
 /** Where players come from and whether they stay. Everyone but the owner gets the 404 page. */
 export default async function AdminVisitsPage({
   searchParams,
@@ -142,8 +165,9 @@ export default async function AdminVisitsPage({
   if (!(await currentModerator())) notFound();
   const asked = Number((await searchParams).days);
   const days = PERIODS.includes(asked) ? asked : 30;
-  const [{ sources, total, unpaidSignups }, waiting] = await Promise.all([
+  const [{ sources, total, unpaidSignups }, newest, waiting] = await Promise.all([
     visitStats(days, moderatorEmails()),
+    newestPlayers(moderatorEmails()),
     ownerWaiting(),
   ]);
   const paidSignups = total.signups - unpaidSignups;
@@ -296,6 +320,39 @@ export default async function AdminVisitsPage({
               ))}
             </ul>
           </>
+        )}
+      </section>
+
+      <section className="panel overflow-hidden" aria-labelledby="newest">
+        <h2 id="newest" className="panel-header font-semibold text-ink">
+          Newest players
+        </h2>
+        {newest.length === 0 ? (
+          <p className="p-5 text-sm text-ink-muted">Nobody signed up yet.</p>
+        ) : (
+          <ul className="divide-y divide-surface-border">
+            {newest.map((player) => (
+              <li
+                key={player.id}
+                className="flex flex-col gap-x-6 gap-y-0.5 px-5 py-3 text-sm sm:flex-row sm:items-baseline sm:justify-between"
+              >
+                <div className="min-w-0">
+                  <Link
+                    translate="no"
+                    href={`/profile?userId=${encodeURIComponent(player.id)}`}
+                    className="font-semibold text-ink-accent [overflow-wrap:anywhere] hover:underline"
+                  >
+                    {player.username}
+                  </Link>
+                  <p className="text-xs text-ink-muted [overflow-wrap:anywhere]">
+                    Signed up {timeAgo(player.createdAt)}
+                    {player.source && ` · ${sourceName(player.source)}`}
+                  </p>
+                </div>
+                <p className="text-ink-body sm:max-w-[60%] sm:text-right">{soFar(player)}</p>
+              </li>
+            ))}
+          </ul>
         )}
       </section>
 

@@ -6,7 +6,7 @@ import { prisma } from '@/lib/prisma';
 import { recordGuildActivity, recordPackOpening } from './guild-activity';
 import { claimGuestPack } from './guest-pack-claim';
 import { notePlayed } from './note-played';
-import { countVisit, visitStats } from './visits';
+import { countVisit, newestPlayers, visitStats } from './visits';
 
 vi.mock('server-only', () => ({}));
 
@@ -211,5 +211,29 @@ describe.skipIf(!process.env.VISITS_TEST_DATABASE_URL)('visit numbers with real 
     const { email } = await prisma.user.findUniqueOrThrow({ where: { id: owner } });
     const { sources } = await visitStats(30, [email]);
     expect(sources.some(({ source }) => source === name || source === 'link:test')).toBe(false);
+  });
+
+  it('lists the newest players with what each has done', async () => {
+    const friend = await signup(dan, { hoursAgo: -2 });
+    const busy = await signup(dan, { hoursAgo: -3, packsOpened: 4 });
+    const bot = await signup(dan, { hoursAgo: -4, isBot: true });
+    await trade(busy, friend, 'ACCEPTED');
+    await trade(busy, friend, 'PENDING');
+    await battle(friend, busy);
+    await prisma.friendship.create({
+      data: { requesterId: friend, addresseeId: busy, status: 'ACCEPTED' },
+    });
+    const list = await newestPlayers([], 2);
+    expect(list.map(({ id }) => id)).toEqual([busy, friend]);
+    expect(list[0]).toMatchObject({
+      source: dan,
+      packs: 4,
+      battles: 1,
+      trades: 1,
+      bids: 0,
+      lots: 0,
+      friends: 1,
+    });
+    expect(list.some(({ id }) => id === bot)).toBe(false);
   });
 });
