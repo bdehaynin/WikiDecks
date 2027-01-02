@@ -1593,6 +1593,8 @@ export interface GuildListEntry {
   createdAt: string;
   /** Starter guild run by the game. */
   isHouse?: boolean;
+  /** The viewer's friends in it, by name. */
+  friends?: string[];
 }
 
 export interface GuildRosterEntry {

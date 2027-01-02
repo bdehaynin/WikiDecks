@@ -49,6 +49,7 @@ import { keepAnswer, lastAnswer } from '@/lib/last-answer';
 import { cn } from '@/lib/cn';
 import { useVisiblePolling } from '@/lib/use-visible-polling';
 import { FRIENDS_CHANGED_EVENT } from '@/lib/rewards-events';
+import { namesInShort } from '@/lib/social';
 import { buildProfileShareUrl, profilePathIn, shareLink } from '@/lib/share';
 
 import { ConfirmDialog } from './confirm-dialog';
@@ -745,12 +746,6 @@ export function FriendsView({ children }: { children?: ReactNode } = {}) {
       ) : null}
     </div>
   );
-}
-
-/** "Ann", "Ann and Ben", "Ann and 3 others". */
-function namesInShort([first = '', second, ...rest]: string[]): string {
-  if (!second) return first;
-  return rest.length === 0 ? `${first} and ${second}` : `${first} and ${rest.length + 1} others`;
 }
 
 function appendUnique<T>(current: T[], page: T[], getId: (row: T) => string): T[] {

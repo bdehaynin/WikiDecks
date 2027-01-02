@@ -209,3 +209,9 @@ export function friendAcceptedTitle(
     ? `${friend.username} joined WikiDecks with your invite`
     : `${friend.username} accepted your invite`;
 }
+
+/** "Ann", "Ann and Ben", "Ann and 3 others". */
+export function namesInShort([first = '', second, ...rest]: string[]): string {
+  if (!second) return first;
+  return rest.length === 0 ? `${first} and ${second}` : `${first} and ${rest.length + 1} others`;
+}

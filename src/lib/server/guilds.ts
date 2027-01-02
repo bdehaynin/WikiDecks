@@ -46,6 +46,7 @@ import { seasonBounds, seasonKey, seasonLabel } from '@/lib/battle-rating';
 import { avatarCardSelect, toAvatarCardView } from '../avatar';
 import { hasBattleLockedCopy, lockUserCardRows } from './battle-copy-lock';
 import { cachedBoard } from './board-cache';
+import { friendIds } from './friends-feed';
 import { keepReachedChests } from './guild-chest';
 import { withRelated } from './with-related';
 
@@ -323,6 +324,8 @@ export interface GuildListEntry {
   createdAt: string;
   /** Starter guild run by the game (shown with a "run by the game" label). */
   isHouse: boolean;
+  /** The viewer's friends in it, by name. */
+  friends?: string[];
 }
 
 interface RankedGuildRow {
@@ -348,6 +351,8 @@ async function queryRankedGuilds(
   search: string,
   take: number,
   includeStarter: boolean,
+  /** Only these guilds. */
+  ids: string[] | null = null,
 ): Promise<RankedGuildRow[]> {
   const week = guildWeek();
   return prisma.$queryRaw<RankedGuildRow[]>`
@@ -361,6 +366,7 @@ async function queryRankedGuilds(
       FROM guilds g LEFT JOIN weekly w ON w."guildId" = g.id
       WHERE (${search} = '' OR g.name ILIKE ${`%${likeLiteral(search)}%`})
         AND (${includeStarter} OR NOT g."isHouse")
+        ${ids ? Prisma.sql`AND g.id = ANY(${ids})` : Prisma.empty}
       ORDER BY (g."isHouse" AND ${search} = '') DESC, score DESC, g.id ASC LIMIT ${take}
     )
     -- Members and their cards are counted for the guilds shown, not for every guild.
@@ -382,12 +388,48 @@ async function queryRankedGuilds(
   `;
 }
 
-/** Return the globally highest-ranked guilds without transferring member collections to the app. */
-export async function listGuilds(search: string): Promise<{ guilds: GuildListEntry[] }> {
+/** The guilds the player's friends are in, with those friends' names. */
+async function friendsInGuilds(userId: string): Promise<Map<string, string[]>> {
+  const friends = await friendIds(userId);
+  const seats =
+    friends.length === 0
+      ? []
+      : await prisma.guildMember.findMany({
+          where: { userId: { in: friends }, user: { isBot: false } },
+          select: { guildId: true, user: { select: { username: true } } },
+          orderBy: { joinedAt: 'asc' },
+        });
+  const names = new Map<string, string[]>();
+  for (const seat of withRelated(seats, 'user')) {
+    names.set(seat.guildId, [...(names.get(seat.guildId) ?? []), seat.user.username]);
+  }
+  return names;
+}
+
+/**
+ * Return the globally highest-ranked guilds without transferring member collections to the app.
+ * For a signed-in player, those their friends are in come first: a guild a friend just founded
+ * has no score yet, and would be at the very end.
+ */
+export async function listGuilds(
+  search: string,
+  userId: string | null = null,
+): Promise<{ guilds: GuildListEntry[] }> {
   // Browsing lists the game's starter guild too (labelled); boards do not.
   const read = () => queryRankedGuilds(search, BROWSE_LIMIT, true);
   // Without a search the list is the same for everyone and adds up every guild's week.
-  const rows = await (search ? read() : cachedBoard('guild-list', Date.now(), 10_000, read));
+  const ranked = search ? read() : cachedBoard('guild-list', Date.now(), 10_000, read);
+  // Awaited below: a failure meanwhile must not stop the server.
+  ranked.catch(() => undefined);
+  const friends = userId ? await friendsInGuilds(userId) : new Map<string, string[]>();
+  const withFriends =
+    friends.size === 0 || search
+      ? []
+      : await queryRankedGuilds('', BROWSE_LIMIT, true, [...friends.keys()]);
+  const count = (row: RankedGuildRow) => friends.get(row.id)?.length ?? 0;
+  const first = withFriends.sort((a, b) => count(b) - count(a));
+  const firstIds = new Set(first.map((row) => row.id));
+  const rows = [...first, ...(await ranked).filter((row) => !firstIds.has(row.id))];
   return {
     guilds: rows.map((row) => ({
       id: row.id,
@@ -405,6 +447,7 @@ export async function listGuilds(search: string): Promise<{ guilds: GuildListEnt
       score: Number(row.score),
       createdAt: row.createdAt.toISOString(),
       isHouse: row.isHouse,
+      ...(friends.has(row.id) ? { friends: friends.get(row.id) } : {}),
     })),
   };
 }

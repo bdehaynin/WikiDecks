@@ -5,11 +5,12 @@
  *
  * Public: guilds are social proof for signed-out visitors too. The `q`
  * parameter filters by name; ranking (score, roster, name) is computed
- * server-side in `listGuilds`.
+ * server-side in `listGuilds`, which puts the guilds of a signed-in player's friends first.
  */
 
 import { NextResponse } from 'next/server';
 
+import { getCurrentUserId } from '@/lib/auth/session';
 import { listGuilds } from '@/lib/server/guilds';
 
 export const runtime = 'nodejs';
@@ -20,7 +21,7 @@ export async function GET(request: Request) {
   const search = searchParams.get('q')?.trim() ?? '';
 
   try {
-    const result = await listGuilds(search);
+    const result = await listGuilds(search, await getCurrentUserId());
     return NextResponse.json(result);
   } catch (error) {
     console.error('[guilds] list failed:', error);

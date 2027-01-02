@@ -16,6 +16,7 @@ import {
   friendAcceptedTitle,
   friendRecordPhrases,
   groupConversations,
+  namesInShort,
   parseDmContent,
   relationshipWith,
   validateFriendRequest,
@@ -190,4 +191,10 @@ describe('friendAcceptedTitle', () => {
       'Mira accepted your invite',
     );
   });
+});
+
+it('shortens a list of names', () => {
+  expect(namesInShort(['Ann'])).toBe('Ann');
+  expect(namesInShort(['Ann', 'Ben'])).toBe('Ann and Ben');
+  expect(namesInShort(['Ann', 'Ben', 'Cal', 'Dee'])).toBe('Ann and 3 others');
 });

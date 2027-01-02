@@ -18,7 +18,7 @@ import { memo, useCallback, useEffect, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import Link from 'next/link';
 import { useSession } from 'next-auth/react';
-import { Loader2, LogIn, Plus, Search, Send, Users, X } from 'lucide-react';
+import { Loader2, LogIn, Plus, Search, Send, UserCheck, Users, X } from 'lucide-react';
 
 import {
   answerLost,
@@ -43,6 +43,7 @@ import { useVisiblePolling } from '@/lib/use-visible-polling';
 
 import { chatReadMs } from '@/lib/chat-pace';
 import { serverNow } from '@/lib/server-clock';
+import { namesInShort } from '@/lib/social';
 import { isComposing } from '@/lib/typing';
 import { useDebouncedValue } from '@/lib/use-debounced-value';
 
@@ -318,6 +319,15 @@ function GuildBrowser({
                   />
                 )}
               </div>
+              {guild.friends?.length ? (
+                <p className="flex items-center gap-1.5 text-sm font-medium text-ink-accent">
+                  <UserCheck className="h-4 w-4 shrink-0" aria-hidden />
+                  <span className="min-w-0 truncate">
+                    With your {guild.friends.length === 1 ? 'friend' : 'friends'}{' '}
+                    <span translate="no">{namesInShort(guild.friends)}</span>
+                  </span>
+                </p>
+              ) : null}
               {guild.description ? (
                 <p className="line-clamp-2 text-sm text-ink-muted">{guild.description}</p>
               ) : null}
