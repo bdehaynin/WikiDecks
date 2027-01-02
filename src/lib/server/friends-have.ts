@@ -76,7 +76,7 @@ export interface FriendsFinds {
   latest: { cardId: string; title: string; username: string; at: Date };
 }
 
-/** The cards on a player's wishlist that friends got since `since` and could trade. */
+/** The cards friends got since `since`, after the player wished for them, and could trade. */
 export async function friendsFinds(userId: string, since: Date): Promise<FriendsFinds | null> {
   const friends = await friendIds(userId);
   if (friends.length === 0) return null;
@@ -84,10 +84,11 @@ export async function friendsFinds(userId: string, since: Date): Promise<Friends
     { count: number; cardId: string; title: string; username: string; at: Date }[]
   >`
     WITH finds AS MATERIALIZED (
-      SELECT uc."cardId", uc."userId", GREATEST(uc."acquiredAt", w."createdAt") AS at
+      SELECT uc."cardId", uc."userId", uc."acquiredAt" AS at
       FROM profile_wishlist w JOIN user_cards uc ON uc."cardId" = w."cardId"
       WHERE w."userId" = ${userId} AND uc."userId" = ANY(${friends})
-        AND uc."acquiredAt" > ${since} AND NOT uc."isFavorite" AND NOT uc."inAuction"
+        AND uc."acquiredAt" > GREATEST(${since}, w."createdAt")
+        AND NOT uc."isFavorite" AND NOT uc."inAuction"
         AND NOT EXISTS (
           SELECT 1 FROM user_cards own WHERE own."userId" = ${userId} AND own."cardId" = w."cardId"
         )

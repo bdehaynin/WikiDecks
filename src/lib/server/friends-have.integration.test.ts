@@ -91,6 +91,12 @@ describe.skipIf(!process.env.FRIENDS_HAVE_TEST_DATABASE_URL)('friends who have a
 
   it('counts the wished cards friends got lately, leaving out what nobody could trade', async () => {
     const hourAgo = new Date(Date.now() - 3_600_000);
+    // Wished for after the friends got it: its window already said so.
+    expect(await friendsFinds(id('me'), hourAgo)).toBeNull();
+    await prisma.profileWishlist.updateMany({
+      where: { userId: id('me') },
+      data: { createdAt: hourAgo },
+    });
     expect(await friendsFinds(id('me'), hourAgo)).toMatchObject({
       count: 1,
       latest: { cardId: id('moon'), title: 'moon' },
