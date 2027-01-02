@@ -7,6 +7,7 @@
  */
 
 import type { RarityTier } from './scoring';
+import { withoutAddress } from './search-text';
 import { PRODUCTION_ORIGIN } from './site';
 
 export interface ChatCard {
@@ -20,6 +21,9 @@ export interface ChatCard {
 /** The public page of a card, or the catalog's address while its window is open. */
 const CARD_LINK =
   /https?:\/\/([^\s/]+)\/(?:card\/|catalog\/?\?(?:[^\s#&]*&){0,9}card=)([a-z0-9]{20,40})(?:\/?[?#]\S*|\/|&\S*)?(?!\S)/gi;
+
+const ARTICLE_LINK =
+  /https?:\/\/(?:www\.|en\.(?:m\.)?)?wikipedia\.org\/(?:wiki\/|w\/index\.php\?title=)[^\s?#&]\S*/i;
 
 const SITE_LINK = /https?:\/\/([^\s/]+)(\/\S*)?/gi;
 
@@ -69,6 +73,19 @@ export function cardLinkIn(content: string, host: string): { cardId: string; lin
   return found && { cardId: found.id, link: found.link };
 }
 
+/**
+ * The first English Wikipedia article a message links to. Its card is shown if it has one.
+ * Two titles to look for when the address ends a sentence: "Pixar." or "Pixar Inc."
+ */
+export function articleIn(content: string): { titles: string[]; link: string } | null {
+  const link = ARTICLE_LINK.exec(content)?.[0];
+  if (!link) return null;
+  const title = withoutAddress(link);
+  const spelled = (name: string) => name.charAt(0).toUpperCase() + name.slice(1);
+  const titles = [title, title.replace(/[.,;:!?]+$/, '')].map(spelled).filter(Boolean);
+  return { titles: [...new Set(titles)], link };
+}
+
 export function buildPartyLink(origin: string, code: string): string {
   return `${origin}/battle/group/${code}`;
 }
@@ -107,7 +124,8 @@ export function textBesideCard(content: string, cardId: string): string {
   for (const [link, , id] of content.matchAll(CARD_LINK)) {
     if (id === cardId) return content.replace(link, () => '').trim();
   }
-  return content;
+  const article = articleIn(content);
+  return article ? content.replace(article.link, () => '').trim() : content;
 }
 
 /** One line for a list of conversations: a card or an invitation reads as one, not as an address. */

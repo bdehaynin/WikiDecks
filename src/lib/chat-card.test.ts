@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  articleIn,
   buildPartyLink,
   cardLinkIn,
   chatPreview,
@@ -178,5 +179,38 @@ describe('siteLinksIn', () => {
     ]) {
       expect(siteLinksIn(text, HOST), text).toEqual([{ text }]);
     }
+  });
+});
+
+describe('articleIn', () => {
+  const titles = (content: string) => articleIn(content)?.titles;
+
+  it('reads the title from an English Wikipedia address', () => {
+    expect(titles('see https://en.wikipedia.org/wiki/Moon_(film)#Cast wow')).toEqual([
+      'Moon (film)',
+    ]);
+    expect(titles('https://en.m.wikipedia.org/wiki/Beyonc%C3%A9')).toEqual(['Beyoncé']);
+    expect(titles('https://en.wikipedia.org/w/index.php?title=moon&action=history')).toEqual([
+      'Moon',
+    ]);
+    expect(titles('Read https://en.wikipedia.org/wiki/Pixar_Inc.')).toEqual([
+      'Pixar Inc.',
+      'Pixar Inc',
+    ]);
+  });
+
+  it('leaves other languages and sites alone', () => {
+    for (const text of [
+      'https://fr.wikipedia.org/wiki/Chat',
+      'https://en.wikipedia.org.evil.example/wiki/Cat',
+      'https://en.wikipedia.org/',
+      'Moon',
+    ]) {
+      expect(articleIn(text), text).toBeNull();
+    }
+  });
+
+  it('is left out of the words beside its card', () => {
+    expect(textBesideCard('Wow https://en.wikipedia.org/wiki/Moon', ID)).toBe('Wow');
   });
 });
