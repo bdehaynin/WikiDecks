@@ -406,6 +406,7 @@ describe('guild dashboard flows', () => {
       q: '',
       rarity: null,
       sort: 'rarity',
+      wishlistOnly: true,
       limit: 30,
       offset: 0,
       suggest: false,
@@ -422,6 +423,7 @@ describe('guild dashboard flows', () => {
         q: '',
         rarity: 'RARE',
         sort: 'rarity',
+        wishlistOnly: true,
         limit: 30,
         offset: 0,
         suggest: false,
@@ -451,6 +453,29 @@ describe('guild dashboard flows', () => {
     await waitFor(() => expect(joinGuild).toHaveBeenCalledWith('linked'));
     await waitFor(() => expect(changed).toHaveBeenCalledOnce());
     expect(window.location.search).toBe('');
+  });
+
+  it('offers the cards on the wishlist first, and the catalog when there are none', async () => {
+    const page = (id: string, displayTitle: string) => ({
+      cards: [{ id, displayTitle, rarity: 'RARE' }],
+      totalCount: 1,
+    });
+    const answer = (wished: unknown) =>
+      vi
+        .mocked(getCatalogue)
+        .mockImplementation((async (query: { wishlistOnly?: boolean }) =>
+          query.wishlistOnly ? wished : page('earth', 'Earth')) as never);
+    answer(page('moon', 'Moon'));
+    const { unmount } = render(<GuildHubDashboard guild={guild} onChanged={vi.fn()} chat={null} />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Request a card' }));
+    expect(await screen.findByRole('button', { name: 'Select Moon' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Select Earth' })).toBeNull();
+    unmount();
+
+    answer({ cards: [], totalCount: 0 });
+    render(<GuildHubDashboard guild={guild} onChanged={vi.fn()} chat={null} />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Request a card' }));
+    expect(await screen.findByRole('button', { name: 'Select Earth' })).toBeTruthy();
   });
 
   it('ignores an old page of requests when the rarity filter changes', async () => {

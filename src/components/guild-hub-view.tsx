@@ -1231,11 +1231,18 @@ export function GuildHubDashboard({
   );
 }
 
+/** What a choice of the request window's menu asks the catalog for. */
+function requestOrder(sort: 'wished' | 'rarity' | 'name-asc' | 'best') {
+  return sort === 'wished' ? ({ sort: 'rarity', wishlistOnly: true } as const) : { sort };
+}
+
 function GuildRequestPicker({ onClose, onSaved }: { onClose: () => void; onSaved: () => void }) {
   const [search, setSearch] = useState('');
   const q = useDebouncedValue(search);
   const [rarity, setRarity] = useState<RarityTier | ''>('');
-  const [listSort, setListSort] = useState<'rarity' | 'name-asc'>('rarity');
+  // Opens on the cards they already wish for, and on the whole catalog when none of them fits.
+  const [listSort, setListSort] = useState<'wished' | 'rarity' | 'name-asc'>('wished');
+  const wishedChosen = useRef(false);
   const { sort, setSort, bestOption } = useSearchSort(q, listSort, setListSort);
   const [gridSize, setGridSize] = useCardGridSize();
   const [cards, setCards] = useState<PurchasedCard[]>([]);
@@ -1254,8 +1261,20 @@ function GuildRequestPicker({ onClose, onSaved }: { onClose: () => void; onSaved
     setLoadingMore(false);
     setError('');
     setCards([]);
-    void getCatalogue({ q, rarity: rarity || null, sort, limit: 30, offset: 0, suggest: false })
+    void getCatalogue({
+      q,
+      rarity: rarity || null,
+      ...requestOrder(sort),
+      limit: 30,
+      offset: 0,
+      suggest: false,
+    })
       .then((r) => {
+        if (active && sort === 'wished' && !q && !r.cards.length && !wishedChosen.current) {
+          // Still loading: the catalog is asked for next.
+          active = false;
+          setListSort('rarity');
+        }
         if (active) {
           setCards(r.cards);
           setTotalCount(r.totalCount);
@@ -1281,7 +1300,7 @@ function GuildRequestPicker({ onClose, onSaved }: { onClose: () => void; onSaved
       const next = await getCatalogue({
         q,
         rarity: rarity || null,
-        sort,
+        ...requestOrder(sort),
         limit: 30,
         offset: cards.length,
       });
@@ -1339,11 +1358,15 @@ function GuildRequestPicker({ onClose, onSaved }: { onClose: () => void; onSaved
           <SelectMenu<typeof sort>
             label="Sort request catalog"
             value={sort}
-            onChange={setSort}
+            onChange={(next) => {
+              wishedChosen.current = next === 'wished';
+              setSort(next);
+            }}
             icon={ArrowUpDown}
             className="min-w-36 max-sm:flex-1 sm:shrink-0"
             options={[
               ...bestOption,
+              { value: 'wished', label: 'On my wishlist', shortLabel: 'Wishlist' },
               { value: 'rarity', label: 'Rarity' },
               { value: 'name-asc', label: 'Name: A–Z' },
             ]}
@@ -1415,7 +1438,11 @@ function GuildRequestPicker({ onClose, onSaved }: { onClose: () => void; onSaved
             ) : null}
           </>
         ) : (
-          <p className="py-12 text-center text-sm text-ink-muted">No cards match your search.</p>
+          <p className="py-12 text-center text-sm text-ink-muted">
+            {sort === 'wished' && !q && !rarity
+              ? 'Your wishlist is empty.'
+              : 'No cards match your search.'}
+          </p>
         )}
       </div>
 
