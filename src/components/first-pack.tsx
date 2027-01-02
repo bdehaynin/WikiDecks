@@ -69,6 +69,7 @@ export function FirstPack({ initial }: { initial: GuestPackState }) {
           <h1 className="sr-only">Your first pack</h1>
           <BoosterReveal
             opening={stage.opening}
+            doneLabel="Keep my cards"
             onDone={() => setStage({ kind: 'keep', opening: stage.opening })}
           />
         </div>

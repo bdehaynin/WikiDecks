@@ -111,9 +111,12 @@ export function PackOpeningExperience({
   onComplete,
   userId,
   feed,
+  doneLabel,
 }: {
   opening: PackOpening;
   onComplete: () => void;
+  /** Words for a button under the last card, where what follows matters more than a tick says. */
+  doneLabel?: string;
   userId?: string | null;
   /**
    * Set when the pack is still being built: `opening.cards` are placeholders and
@@ -612,8 +615,14 @@ export function PackOpeningExperience({
           </nav>
           {/* The sum comes with the last card: earlier it gives the pack away.
               Its line is kept free from the start, so nothing jumps. */}
-          <div className="min-h-4">
-            {seen.current.size >= total ? (
+          <div className={doneLabel ? 'flex min-h-11 justify-center' : 'min-h-4'}>
+            {doneLabel ? (
+              active >= total - 1 ? (
+                <button type="button" onClick={finish} className="btn-primary w-full max-w-xs">
+                  {doneLabel}
+                </button>
+              ) : null
+            ) : seen.current.size >= total ? (
               <NewCardsLine
                 cards={opening.cards.map((card, position) => cardAt(position) ?? card)}
               />

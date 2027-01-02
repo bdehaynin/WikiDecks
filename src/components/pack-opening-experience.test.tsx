@@ -216,6 +216,26 @@ describe('PackOpeningExperience', () => {
     fireEvent.click(screen.getByRole('button', { name: /finish opening/i }));
     expect(readPendingPackOpening('player-1')).toBeNull();
   });
+  it('says what comes next under the last card, and only there', () => {
+    const opening = standardBoosterOpening();
+    const last = opening.cards.length - 1;
+    const onComplete = vi.fn();
+    beginPendingPackOpening('player-1', opening);
+    updatePendingPackOpening('player-1', opening.seed, { activeIndex: last, revealStarted: true });
+    render(
+      <PackOpeningExperience
+        opening={opening}
+        userId="player-1"
+        onComplete={onComplete}
+        doneLabel="Keep my cards"
+      />,
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Previous card' }));
+    expect(screen.queryByRole('button', { name: 'Keep my cards' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Next card' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Keep my cards' }));
+    expect(onComplete).toHaveBeenCalledOnce();
+  });
   it('shows the opening paragraph on the revealed card, or the summary without one', () => {
     const fetched = vi.fn();
     vi.stubGlobal('fetch', fetched);
